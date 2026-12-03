@@ -21,63 +21,36 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.myapplication.ui.viewmodels.ChatItem
 import com.example.myapplication.ui.viewmodels.ChatViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatListScreen(
+    onChatClick: (ChatItem) -> Unit,
     viewModel: ChatViewModel = hiltViewModel()
 ) {
     val activeChats by viewModel.activeChats.collectAsState()
     val pastChats by viewModel.pastChats.collectAsState()
-    
-    var selectedChat by remember { mutableStateOf<ChatItem?>(null) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    if (selectedChat != null) {
-        // Если чат выбран, показываем экран переписки
-        ChatDetailScreen(
-            chatTitle = selectedChat!!.title,
-            onBackClick = { selectedChat = null }
-        )
-    } else {
-        // Иначе показываем список чатов с табами
-        Column(modifier = Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = { Text("Сообщения", color = Color.White) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF6200EE))
-            )
+    Column(modifier = Modifier.fillMaxSize()) {
+        TabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = Color.White,
+            contentColor = Color(0xFF6200EE)
+        ) {
+            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Актуальные") })
+            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Прошедшие") })
+        }
+        
+        val currentList = if (selectedTab == 0) activeChats else pastChats
 
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = Color.White,
-                contentColor = Color(0xFF6200EE)
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("Актуальные") }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("Прошедшие") }
-                )
+        if (currentList.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("У вас пока нет чатов", color = Color.Gray)
             }
-            
-            val currentList = if (selectedTab == 0) activeChats else pastChats
-
-            if (currentList.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (selectedTab == 0) "У вас пока нет активных чатов" else "Нет прошедших чатов",
-                        color = Color.Gray
-                    )
-                }
-            } else {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(currentList, key = { it.id }) { chat ->
-                        ChatRow(chat = chat, onClick = { selectedChat = chat })
-                        HorizontalDivider()
-                    }
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(currentList, key = { it.id }) { chat ->
+                    ChatRow(chat = chat, onClick = { onChatClick(chat) })
+                    HorizontalDivider()
                 }
             }
         }
@@ -87,65 +60,23 @@ fun ChatListScreen(
 @Composable
 fun ChatRow(chat: ChatItem, onClick: () -> Unit) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(16.dp),
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Аватарка
         Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFE0E0E0)),
+            modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(0xFFE0E0E0)),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Default.Person, contentDescription = null, tint = Color.Gray)
         }
-
         Spacer(modifier = Modifier.width(16.dp))
-
-        // Текст
         Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(text = chat.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text(text = chat.time, fontSize = 12.sp, color = Color.Gray)
             }
             Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = chat.lastMessage,
-                    fontSize = 14.sp,
-                    color = Color.Gray,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f)
-                )
-                if (chat.unreadCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .size(20.dp)
-                            .clip(CircleShape)
-                            .background(Color.Red),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = chat.unreadCount.toString(),
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
+            Text(text = chat.lastMessage, fontSize = 14.sp, color = Color.Gray, maxLines = 1)
         }
     }
 }

@@ -30,28 +30,41 @@ class EventsViewModel @Inject constructor() : ViewModel() {
         }
     }
 
+    fun applyForEvent(eventId: Long) {
+        val currentState = _uiState.value
+        if (currentState is UiState.Success) {
+            val updatedEvents = currentState.events.map { 
+                if (it.id == eventId) it.copy(isApplied = true) else it 
+            }
+            _uiState.value = UiState.Success(updatedEvents)
+        }
+    }
+
+    fun cancelApplication(eventId: Long) {
+        val currentState = _uiState.value
+        if (currentState is UiState.Success) {
+            val updatedEvents = currentState.events.map { 
+                if (it.id == eventId) it.copy(isApplied = false) else it 
+            }
+            _uiState.value = UiState.Success(updatedEvents)
+        }
+    }
+
     private fun getUpcomingEvents(): List<EventItem> {
         return listOf(
             EventItem(
-                id = 1L,
-                title = "Уборка парка Горького",
+                id = 1L, title = "Уборка парка Горького",
                 organization = OrganizationInfo(1L, "Эко-Движение"),
                 startTime = "15 мая 2026",
-                descriptionPreview = "Поможем природе и очистим парк от мусора. Присоединяйтесь к нашей команде!"
+                descriptionPreview = "Поможем природе и очистим парк от мусора.",
+                isApplied = false
             ),
             EventItem(
-                id = 2L,
-                title = "Помощь приюту для животных",
+                id = 2L, title = "Помощь приюту для животных",
                 organization = OrganizationInfo(2L, "Добрые руки"),
                 startTime = "20 мая 2026",
-                descriptionPreview = "Погуляем с собаками и поможем с уборкой вольеров. Нужны добровольцы."
-            ),
-            EventItem(
-                id = 3L,
-                title = "Сбор макулатуры",
-                organization = OrganizationInfo(3L, "Зеленый мир"),
-                startTime = "25 мая 2026",
-                descriptionPreview = "Сдай бумагу - спаси дерево!"
+                descriptionPreview = "Погуляем с собаками и поможем с уборкой вольеров.",
+                isApplied = false
             )
         )
     }

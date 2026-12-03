@@ -20,23 +20,36 @@ class HomeViewModel @Inject constructor() : ViewModel() {
     val error: StateFlow<String?> = _error
 
     fun loadFeed(userId: Long) {
-        // ВРЕМЕННЫЙ МОК: показываем карточки без интернета
         _events.value = listOf(
             EventItem(
                 id = 10L,
                 title = "Субботник в Сокольниках",
                 organization = OrganizationInfo(10L, "Эко-Город"),
                 startTime = "18 мая 2026",
-                descriptionPreview = "Выходите на субботник! Вместе сделаем наш парк чище."
+                descriptionPreview = "Выходите на субботник! Вместе сделаем наш парк чище.",
+                isApplied = false
             ),
             EventItem(
                 id = 11L,
                 title = "Донорская акция",
                 organization = OrganizationInfo(11L, "Красный Крест"),
                 startTime = "22 мая 2026",
-                descriptionPreview = "Сдайте кровь - спасите жизнь. Для доноров предусмотрены сувениры."
+                descriptionPreview = "Сдайте кровь - спасите жизнь. Для доноров предусмотрены сувениры.",
+                isApplied = false
             )
         )
         _isLoading.value = false
+    }
+
+    fun applyForEvent(eventId: Long) {
+        _events.value = _events.value.map { 
+            if (it.id == eventId) it.copy(isApplied = true) else it 
+        }
+    }
+
+    fun cancelApplication(eventId: Long) {
+        _events.value = _events.value.map { 
+            if (it.id == eventId) it.copy(isApplied = false) else it 
+        }
     }
 }
