@@ -1,6 +1,5 @@
 package com.example.myapplication.ui.components
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -10,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -21,10 +19,11 @@ import com.example.myapplication.data.models.EventItem
 fun EventDetailsSheet(
     event: EventItem,
     onDismiss: () -> Unit,
-    actionButtonText: String? = "Зарегистрироваться", // По умолчанию - регистрация
-    onActionClick: (() -> Unit)? = null
+    onWriteClick: (String) -> Unit,
+    onActionClick: () -> Unit = {},
+    onCancelClick: () -> Unit = {},
+    showActionButtons: Boolean = true
 ) {
-    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -70,9 +69,7 @@ fun EventDetailsSheet(
                             Text(text = "4.9 (24 отзыва)", fontSize = 12.sp, color = Color.Gray)
                         }
                     }
-                    OutlinedButton(onClick = { 
-                        Toast.makeText(context, "Переход в чат к организации", Toast.LENGTH_SHORT).show() 
-                    }) {
+                    OutlinedButton(onClick = { onWriteClick(event.organization.name) }) {
                         Text("Написать")
                     }
                 }
@@ -91,22 +88,38 @@ fun EventDetailsSheet(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Показываем кнопку, только если передан текст
-            if (actionButtonText != null) {
-                Button(
-                    onClick = { 
-                        onActionClick?.invoke()
-                        onDismiss()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (actionButtonText == "Отказаться") Color.Red else Color(0xFF6200EE)
+            if (showActionButtons) {
+                if (event.isApplied) {
+                    Text(
+                        text = "🟡 Ваша заявка рассматривается организатором",
+                        color = Color(0xFFFFA000),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(bottom = 12.dp)
                     )
-                ) {
-                    Text(actionButtonText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Button(
+                        onClick = { 
+                            onCancelClick()
+                            // Убрали onDismiss(), чтобы шторка осталась открытой
+                        },
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
+                    ) {
+                        Text("Отказаться от участия", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Button(
+                        onClick = { 
+                            onActionClick()
+                            // Убрали onDismiss(), чтобы шторка осталась открытой
+                        },
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6200EE))
+                    ) {
+                        Text("Подать заявку", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

@@ -7,12 +7,30 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject
 
+enum class UserRole { VOLUNTEER, ORGANIZER, ADMIN }
+
 @HiltViewModel
 class ProfileViewModel @Inject constructor() : ViewModel() {
     val userName = MutableStateFlow("Иван Волонтеров")
-    val userEmail = MutableStateFlow("ivan@example.com")
+    val userEmail = MutableStateFlow("volunteer@example.com")
     val totalHours = MutableStateFlow("124 часа")
     val organizationsCount = MutableStateFlow(3)
+    
+    // Новые поля для профиля
+    val birthYear = MutableStateFlow("")
+    val profession = MutableStateFlow("")
+    val skills = MutableStateFlow("")
+    val comments = MutableStateFlow("")
+
+    val currentRole = MutableStateFlow(UserRole.VOLUNTEER)
+    val isAdmin = MutableStateFlow(false)
+    val isOrganizerSubScreenOpen = MutableStateFlow(false)
+    val isEditProfileOpen = MutableStateFlow(false) // Флаг для скрытия меню при редактировании
+
+    val myOrganizationName = MutableStateFlow("")
+    val myOrganizationDesc = MutableStateFlow("")
+
+    val organizedEvents = MutableStateFlow<List<EventItem>>(emptyList())
 
     val registeredEvents = MutableStateFlow(
         listOf(
@@ -20,7 +38,7 @@ class ProfileViewModel @Inject constructor() : ViewModel() {
                 id = 101L, title = "Уборка парка Горького",
                 organization = OrganizationInfo(1L, "Эко-Движение"),
                 startTime = "15 мая 2026, 10:00",
-                descriptionPreview = "Не забудьте взять перчатки и хорошее настроение!"
+                descriptionPreview = "Не забудьте взять перчатки!"
             )
         )
     )
@@ -31,7 +49,7 @@ class ProfileViewModel @Inject constructor() : ViewModel() {
                 id = 103L, title = "Сбор макулатуры",
                 organization = OrganizationInfo(3L, "Зеленый мир"),
                 startTime = "10 апреля 2026",
-                descriptionPreview = "Собрали 500 кг бумаги. Спасибо за участие!"
+                descriptionPreview = "Собрали 500 кг бумаги. Спасибо!"
             )
         )
     )
@@ -43,8 +61,42 @@ class ProfileViewModel @Inject constructor() : ViewModel() {
         )
     )
 
-    // Метод отписки
     fun unsubscribe(orgId: Long) {
         mySubscriptions.value = mySubscriptions.value.filter { it.id != orgId }
+    }
+    
+    fun switchRole(role: UserRole) {
+        currentRole.value = role
+    }
+
+    fun updateEvent(updatedEvent: EventItem) {
+        organizedEvents.value = organizedEvents.value.map { 
+            if (it.id == updatedEvent.id) updatedEvent else it 
+        }
+    }
+
+    fun addEvent(newEvent: EventItem) {
+        organizedEvents.value = listOf(newEvent) + organizedEvents.value
+    }
+
+    fun saveOrganization(name: String, description: String) {
+        myOrganizationName.value = name
+        myOrganizationDesc.value = description
+    }
+
+    // Сохранение профиля
+    fun saveProfile(
+        newName: String,
+        newBirthYear: String,
+        newProfession: String,
+        newSkills: String,
+        newComments: String
+    ) {
+        userName.value = newName
+        birthYear.value = newBirthYear
+        profession.value = newProfession
+        skills.value = newSkills
+        comments.value = newComments
+        isEditProfileOpen.value = false
     }
 }

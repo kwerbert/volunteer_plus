@@ -1,8 +1,10 @@
 package com.example.myapplication.di
 
+import com.example.myapplication.BuildConfig
 import com.example.myapplication.data.api.AuthApi
 import com.example.myapplication.data.api.FeedApi
-import com.example.myapplication.data.repository.FeedRepository
+import com.example.myapplication.network.AuthInterceptor
+import com.example.myapplication.network.TokenAuthenticator
 import com.example.myapplication.util.Constants
 import dagger.Module
 import dagger.Provides
@@ -19,41 +21,28 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
 
-    @Provides
-    @Singleton
-    fun provideOkHttpClient(): OkHttpClient {
-        return OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BODY })
-            .build()
-    }
+    @Provides @Singleton
+    fun provideOkHttpClient(
+        authInterceptor: AuthInterceptor,
+        tokenAuthenticator: TokenAuthenticator
+    ): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(Constants.CONNECT_TIMEOUT, TimeUnit.SECONDS)
+        .readTimeout(Constants.READ_TIMEOUT, TimeUnit.SECONDS)
+        .addInterceptor(authInterceptor)
+        .authenticator(tokenAuthenticator)
+        .addInterceptor(HttpLoggingInterceptor().apply {
+            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY
+            else HttpLoggingInterceptor.Level.NONE
+        })
+        .build()
 
-    @Provides
-    @Singleton
-    fun provideAuthApi(client: OkHttpClient): AuthApi {
-        return Retrofit.Builder()
-            .baseUrl(Constants.USER_SERVICE_URL)
-            .client(client)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(AuthApi::class.java)
-    }
+    @Provides @Singleton
+    fun provideRetrofit(client: OkHttpClient): Retrofit = Retrofit.Builder()
+        .baseUrl(Constants.BASE_URL)
+        .client(client)
+        .addConverterFactory(GsonConverterFactory.create())
+        .build()
 
-    @Provides
-    @Singleton
-    fun provideFeedApi(client: OkHttpClient): FeedApi {
-        return Retrofit.Builder()
-            .baseUrl(Constants.FEED_SERVICE_URL)
-            .client(client)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(FeedApi::class.java)
-    }
-
-    @Provides
-    @Singleton
-    fun provideFeedRepository(api: FeedApi): FeedRepository {
-        return FeedRepository(api)
-    }
+    @Provides @Singleton fun provideAuthApi(r: Retrofit): AuthApi = r.create(AuthApi::class.java)
+    @Provides @Singleton fun provideFeedApi(r: Retrofit): FeedApi = r.create(FeedApi::class.java)
 }

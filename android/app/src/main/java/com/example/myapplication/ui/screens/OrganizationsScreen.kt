@@ -26,21 +26,15 @@ fun OrganizationsScreen(
 ) {
     val searchQuery by viewModel.searchQuery.collectAsState()
     val organizations by viewModel.filteredOrganizations.collectAsState()
-    
-    // Состояние для выбранной организации (если не null — показываем BottomSheet)
     var selectedOrg by remember { mutableStateOf<OrganizationItem?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Поиск
         OutlinedTextField(
             value = searchQuery,
             onValueChange = viewModel::onSearchQueryChange,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
             placeholder = { Text("Поиск организаций...") },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium
+            singleLine = true
         )
 
         if (organizations.isEmpty()) {
@@ -48,15 +42,11 @@ fun OrganizationsScreen(
                 Text("Ничего не найдено", color = Color.Gray)
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
                 items(organizations, key = { it.id }) { org ->
                     OrganizationCard(
                         org = org,
-                        onCardClick = { selectedOrg = org }, // При клике на карточку открываем детали
+                        onCardClick = { selectedOrg = org },
                         onSubscribeClick = { viewModel.toggleSubscription(org.id) },
                         onWriteClick = { onWriteClick(org.name) }
                     )
@@ -65,19 +55,17 @@ fun OrganizationsScreen(
         }
     }
 
-    // Показываем BottomSheet, если организация выбрана
     if (selectedOrg != null) {
         OrganizationDetailsSheet(
             org = selectedOrg!!,
             onDismiss = { selectedOrg = null },
             onSubscribeClick = { 
                 viewModel.toggleSubscription(selectedOrg!!.id) 
-                // Обновляем локальный стейт, чтобы кнопка сразу поменяла цвет в шторке
                 selectedOrg = selectedOrg!!.copy(isSubscribed = !selectedOrg!!.isSubscribed)
             },
             onWriteClick = { 
                 onWriteClick(selectedOrg!!.name)
-                selectedOrg = null // Закрываем шторку после перехода в чат
+                selectedOrg = null
             }
         )
     }
@@ -91,17 +79,11 @@ fun OrganizationCard(
     onWriteClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCardClick() }, // Делаем всю карточку кликабельной
+        modifier = Modifier.fillMaxWidth().clickable { onCardClick() },
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(text = org.name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Star, contentDescription = "Рейтинг", tint = Color(0xFFFFC107), modifier = Modifier.size(16.dp))
@@ -109,16 +91,10 @@ fun OrganizationCard(
                     Text(text = org.rating.toString(), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = org.description, fontSize = 14.sp, color = Color.Gray, maxLines = 2)
             Spacer(modifier = Modifier.height(16.dp))
-
-            // Кнопки (клик по ним не вызывает onCardClick благодаря обработке событий Compose)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onSubscribeClick,
                     modifier = Modifier.weight(1f),
@@ -129,11 +105,7 @@ fun OrganizationCard(
                 ) {
                     Text(if (org.isSubscribed) "Вы подписаны" else "Подписаться")
                 }
-
-                OutlinedButton(
-                    onClick = onWriteClick,
-                    modifier = Modifier.weight(1f)
-                ) {
+                OutlinedButton(onClick = onWriteClick, modifier = Modifier.weight(1f)) {
                     Text("Написать")
                 }
             }

@@ -22,8 +22,10 @@ import com.example.myapplication.ui.viewmodels.OrganizationItem
 fun OrganizationDetailsSheet(
     org: OrganizationItem,
     onDismiss: () -> Unit,
-    onSubscribeClick: () -> Unit,
-    onWriteClick: () -> Unit
+    onSubscribeClick: () -> Unit = {},
+    onWriteClick: () -> Unit = {},
+    isOwnOrganization: Boolean = false,
+    onEditClick: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -63,29 +65,40 @@ fun OrganizationDetailsSheet(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            // ЛОГИКА КНОПОК
+            if (isOwnOrganization) {
                 Button(
-                    onClick = onSubscribeClick,
-                    modifier = Modifier.weight(1f).height(50.dp),
+                    onClick = onEditClick,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (org.isSubscribed) Color(0xFFFFCDD2) else Color(0xFF6200EE), // Красноватый, если подписан
-                        contentColor = if (org.isSubscribed) Color.Red else Color.White
-                    )
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6200EE))
                 ) {
-                    // Если подписан, кнопка предлагает отписаться
-                    Text(if (org.isSubscribed) "Отписаться" else "Подписаться")
+                    Text("Редактировать организацию")
                 }
-
-                OutlinedButton(
-                    onClick = onWriteClick,
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    shape = RoundedCornerShape(12.dp)
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Написать")
+                    Button(
+                        onClick = onSubscribeClick,
+                        modifier = Modifier.weight(1f).height(50.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (org.isSubscribed) Color(0xFFFFCDD2) else Color(0xFF6200EE),
+                            contentColor = if (org.isSubscribed) Color.Red else Color.White
+                        )
+                    ) {
+                        Text(if (org.isSubscribed) "Отписаться" else "Подписаться")
+                    }
+
+                    OutlinedButton(
+                        onClick = onWriteClick,
+                        modifier = Modifier.weight(1f).height(50.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Написать")
+                    }
                 }
             }
         }

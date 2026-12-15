@@ -26,7 +26,6 @@ fun ChatDetailScreen() {
     var inputText by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Список сообщений (TopAppBar теперь глобальный)
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -57,7 +56,6 @@ fun ChatDetailScreen() {
             }
         }
 
-        // Поле ввода сообщения
         Row(
             modifier = Modifier
                 .fillMaxWidth()

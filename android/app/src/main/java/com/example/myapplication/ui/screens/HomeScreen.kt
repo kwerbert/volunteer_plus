@@ -16,55 +16,63 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.myapplication.data.models.EventItem
 import com.example.myapplication.ui.components.EventDetailsSheet
 import com.example.myapplication.ui.viewmodels.HomeViewModel
+import com.example.myapplication.util.DateUtils
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    onWriteClick: (String) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
-    val events by viewModel.events.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
-    val error by viewModel.error.collectAsState()
+    val state by viewModel.state.collectAsState()
     var selectedEvent by remember { mutableStateOf<EventItem?>(null) }
 
-    LaunchedEffect(Unit) {
-        viewModel.loadFeed(1L)
-    }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Только мои подписки", Modifier.weight(1f), fontSize = 15.sp)
+            Switch(checked = state.onlySubscriptions, onCheckedChange = viewModel::setOnlySubscriptions)
+        }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text(
-            text = "Рекомендации для вас",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 16.dp)
-        )
-
-        if (isLoading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Color(0xFF6200EE))
+        when {
+            state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+            state.error != null -> Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Ошибка: ${state.error}", color = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = viewModel::load) { Text("Повторить") }
             }
-        } else if (error != null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Ошибка: $error", color = Color.Red)
+            state.sections.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                Text("Пока нет мероприятий", color = Color.Gray)
             }
-        } else if (events.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Пока нет рекомендаций", color = Color.Gray)
-            }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(events) { event ->
-                    HomeEventCard(event = event, onClick = { selectedEvent = event })
+            else -> LazyColumn(
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                state.sections.forEach { section ->
+                    item(key = "h_${section.sectionType}") {
+                        Text(section.sectionTitle, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                    items(section.events, key = { "${section.sectionType}_${it.id}" }) { event ->
+                        HomeEventCard(event) { selectedEvent = event }
+                    }
                 }
             }
         }
     }
 
-    // Показываем BottomSheet, если выбрано мероприятие
-    if (selectedEvent != null) {
+    selectedEvent?.let {
         EventDetailsSheet(
-            event = selectedEvent!!,
-            onDismiss = { selectedEvent = null }
+            event = it,
+            onDismiss = { selectedEvent = null },
+            onWriteClick = { orgName ->
+                selectedEvent = null
+                onWriteClick(orgName)
+            }
         )
     }
 }
@@ -72,17 +80,17 @@ fun HomeScreen(
 @Composable
 fun HomeEventCard(event: EventItem, onClick: () -> Unit) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
+        Modifier.fillMaxWidth().clickable { onClick() },
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(text = event.title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = event.organization.name, fontSize = 14.sp, color = Color(0xFF6200EE))
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(text = event.descriptionPreview ?: "Описание отсутствует", fontSize = 14.sp, color = Color.Gray, maxLines = 2)
+        Column(Modifier.padding(16.dp)) {
+            Text(event.title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(event.organization.name, fontSize = 14.sp, color = Color(0xFF6200EE))
+            Text(DateUtils.pretty(event.startTime), fontSize = 13.sp, color = Color.Gray)
+            Spacer(Modifier.height(8.dp))
+            Text(event.descriptionPreview ?: "Описание отсутствует",
+                fontSize = 14.sp, color = Color.Gray, maxLines = 2)
         }
     }
 }

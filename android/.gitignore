@@ -29,3 +29,11 @@ release/
 
 # Файлы проекта (репомикс, локальные настройки)
 repomix-output.xml
+
+# Файлы для отправки кода (Repomix)
+repomix-output.xml
+repomix-full.xml
+
+# Локальные переменные окружения (секретные ключи)
+.env.docker
+.env

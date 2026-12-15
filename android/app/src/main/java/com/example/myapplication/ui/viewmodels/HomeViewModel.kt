@@ -1,42 +1,55 @@
 package com.example.myapplication.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
-import com.example.myapplication.data.models.EventItem
-import com.example.myapplication.data.models.OrganizationInfo
+import androidx.lifecycle.viewModelScope
+import com.example.myapplication.data.models.FeedSection
+import com.example.myapplication.data.repository.FeedRepository
+import com.example.myapplication.util.SessionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+data class HomeUiState(
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val sections: List<FeedSection> = emptyList(),
+    val onlySubscriptions: Boolean = false
+)
+
 @HiltViewModel
-class HomeViewModel @Inject constructor() : ViewModel() {
-    private val _events = MutableStateFlow<List<EventItem>>(emptyList())
-    val events: StateFlow<List<EventItem>> = _events
+class HomeViewModel @Inject constructor(
+    private val feedRepository: FeedRepository,
+    private val session: SessionManager
+) : ViewModel() {
 
-    private val _isLoading = MutableStateFlow(false)
-    val isLoading: StateFlow<Boolean> = _isLoading
+    private val _state = MutableStateFlow(HomeUiState())
+    val state = _state.asStateFlow()
 
-    private val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error
+    init { load() }
 
-    fun loadFeed(userId: Long) {
-        // ВРЕМЕННЫЙ МОК: показываем карточки без интернета
-        _events.value = listOf(
-            EventItem(
-                id = 10L,
-                title = "Субботник в Сокольниках",
-                organization = OrganizationInfo(10L, "Эко-Город"),
-                startTime = "18 мая 2026",
-                descriptionPreview = "Выходите на субботник! Вместе сделаем наш парк чище."
-            ),
-            EventItem(
-                id = 11L,
-                title = "Донорская акция",
-                organization = OrganizationInfo(11L, "Красный Крест"),
-                startTime = "22 мая 2026",
-                descriptionPreview = "Сдайте кровь - спасите жизнь. Для доноров предусмотрены сувениры."
-            )
-        )
-        _isLoading.value = false
+    fun load() {
+        val userId = session.getCurrentUserId()
+        if (userId == 0L) {
+            _state.update { it.copy(error = "Сессия не найдена, войдите заново") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true, error = null) }
+            feedRepository.getFeed(userId, _state.value.onlySubscriptions)
+                .onSuccess { feed ->
+                    _state.update {
+                        it.copy(isLoading = false, sections = feed.sections.filter { s -> s.events.isNotEmpty() })
+                    }
+                }
+                .onFailure { e -> _state.update { it.copy(isLoading = false, error = e.message) } }
+        }
+    }
+
+    fun setOnlySubscriptions(value: Boolean) {
+        _state.update { it.copy(onlySubscriptions = value) }
+        load()
     }
 }
