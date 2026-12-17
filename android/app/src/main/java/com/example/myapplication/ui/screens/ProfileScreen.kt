@@ -26,6 +26,8 @@ import com.example.myapplication.ui.components.OrganizationDetailsSheet
 import com.example.myapplication.ui.viewmodels.OrganizationItem
 import com.example.myapplication.ui.viewmodels.ProfileViewModel
 import com.example.myapplication.ui.viewmodels.UserRole
+import com.example.myapplication.util.DateUtils
+import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,7 +46,6 @@ fun ProfileScreen(
     val pastEvents by viewModel.pastEvents.collectAsState()
     val isEditProfileOpen by viewModel.isEditProfileOpen.collectAsState()
 
-    // Поля профиля
     val birthYear by viewModel.birthYear.collectAsState()
     val profession by viewModel.profession.collectAsState()
     val skills by viewModel.skills.collectAsState()
@@ -54,9 +55,15 @@ fun ProfileScreen(
     var selectedSubscription by remember { mutableStateOf<OrganizationItem?>(null) }
     var showMyOrgDetails by remember { mutableStateOf(false) }
     var isEditingOrg by remember { mutableStateOf(false) }
-    
     var selectedEventTab by remember { mutableIntStateOf(0) }
     var selectedEvent by remember { mutableStateOf<EventItem?>(null) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        viewModel.toasts.collectLatest { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     if (isEditingOrg) {
         OrganizationFormScreen(
@@ -69,7 +76,6 @@ fun ProfileScreen(
             }
         )
     } else if (isEditProfileOpen) {
-        // ЭКРАН РЕДАКТИРОВАНИЯ ПРОФИЛЯ
         EditProfileScreen(
             initialName = name,
             initialBirthYear = birthYear,
@@ -82,171 +88,166 @@ fun ProfileScreen(
             }
         )
     } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            item {
-                Box(
-                    modifier = Modifier.size(96.dp).clip(CircleShape).background(Color(0xFFE0E0E0)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Person, contentDescription = "Аватар", modifier = Modifier.size(64.dp), tint = Color.Gray)
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(text = name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(text = email, fontSize = 14.sp, color = Color.Gray)
-                
-                Spacer(modifier = Modifier.height(16.dp))
-
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                ) {
-                    SegmentedButton(
-                        selected = role == UserRole.VOLUNTEER,
-                        onClick = { viewModel.switchRole(UserRole.VOLUNTEER) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFF6200EE), activeContentColor = Color.White)
-                    ) { Text("Волонтер") }
-                    SegmentedButton(
-                        selected = role == UserRole.ORGANIZER,
-                        onClick = { viewModel.switchRole(UserRole.ORGANIZER) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFF6200EE), activeContentColor = Color.White)
-                    ) { Text("Организатор") }
-                }
-                Spacer(modifier = Modifier.height(24.dp))
-            }
-
-            // ОТОБРАЖЕНИЕ ИНФОРМАЦИИ О СЕБЕ (если заполнено)
-            if (role == UserRole.VOLUNTEER && (birthYear.isNotEmpty() || profession.isNotEmpty() || skills.isNotEmpty() || comments.isNotEmpty())) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF9F9F9))
+                    Box(
+                        modifier = Modifier.size(96.dp).clip(CircleShape).background(Color(0xFFE0E0E0)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Обо мне", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            if (birthYear.isNotEmpty()) Text("Год рождения: $birthYear", fontSize = 14.sp)
-                            if (profession.isNotEmpty()) Text("Профессия: $profession", fontSize = 14.sp)
-                            if (skills.isNotEmpty()) Text("Навыки: $skills", fontSize = 14.sp)
-                            if (comments.isNotEmpty()) Text("О себе: $comments", fontSize = 14.sp)
-                        }
+                        Icon(Icons.Default.Person, contentDescription = "Аватар", modifier = Modifier.size(64.dp), tint = Color.Gray)
                     }
-                }
-            }
-
-            if (role == UserRole.ORGANIZER) {
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 16.dp)
-                            .clickable { 
-                                if (myOrgName.isEmpty()) isEditingOrg = true else showMyOrgDetails = true 
-                            },
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF3E5F5))
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(text = name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(text = email, fontSize = 14.sp, color = Color.Gray)
+                    Spacer(modifier = Modifier.height(16.dp))
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(if (myOrgName.isEmpty()) "Создать организацию" else "Моя организация", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6200EE))
-                                Text(if (myOrgName.isEmpty()) "+" else "Подробнее >", fontSize = 14.sp, color = Color.Gray)
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            if (myOrgName.isEmpty()) {
-                                Text("У вас пока нет организации. Нажмите, чтобы создать.", fontSize = 14.sp, color = Color.DarkGray)
-                            } else {
-                                Text(text = myOrgName, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                Text(text = myOrgDesc, fontSize = 14.sp, color = Color.DarkGray, maxLines = 2)
-                            }
-                        }
-                    }
-                }
-            } else {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Моя статистика", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(text = hours, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6200EE))
-                                    Text(text = "Всего часов", fontSize = 12.sp, color = Color.Gray)
-                                }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(text = orgs.toString(), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6200EE))
-                                    Text(text = "Организаций", fontSize = 12.sp, color = Color.Gray)
-                                }
-                            }
-                        }
+                        SegmentedButton(
+                            selected = role == UserRole.VOLUNTEER,
+                            onClick = { viewModel.switchRole(UserRole.VOLUNTEER) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFF6200EE), activeContentColor = Color.White)
+                        ) { Text("Волонтер") }
+                        SegmentedButton(
+                            selected = role == UserRole.ORGANIZER,
+                            onClick = { viewModel.switchRole(UserRole.ORGANIZER) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFF6200EE), activeContentColor = Color.White)
+                        ) { Text("Организатор") }
                     }
                     Spacer(modifier = Modifier.height(24.dp))
                 }
 
-                item {
-                    Text(
-                        text = "Мои мероприятия", fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    TabRow(
-                        selectedTabIndex = selectedEventTab,
-                        containerColor = Color.White,
-                        contentColor = Color(0xFF6200EE)
-                    ) {
-                        Tab(selected = selectedEventTab == 0, onClick = { selectedEventTab = 0 }, text = { Text("Записан (${registeredEvents.size})") })
-                        Tab(selected = selectedEventTab == 1, onClick = { selectedEventTab = 1 }, text = { Text("Прошел (${pastEvents.size})") })
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                val currentEvents = if (selectedEventTab == 0) registeredEvents else pastEvents
-                
-                if (currentEvents.isEmpty()) {
+                if (role == UserRole.VOLUNTEER && (birthYear.isNotEmpty() || profession.isNotEmpty() || skills.isNotEmpty() || comments.isNotEmpty())) {
                     item {
-                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                            Text("Здесь пока пусто", color = Color.Gray)
+                        Card(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF9F9F9))
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text("Обо мне", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                if (birthYear.isNotEmpty()) Text("Год рождения: $birthYear", fontSize = 14.sp)
+                                if (profession.isNotEmpty()) Text("Профессия: $profession", fontSize = 14.sp)
+                                if (skills.isNotEmpty()) Text("Навыки: $skills", fontSize = 14.sp)
+                                if (comments.isNotEmpty()) Text("О себе: $comments", fontSize = 14.sp)
+                            }
+                        }
+                    }
+                }
+                if (role == UserRole.ORGANIZER) {
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 16.dp)
+                                .clickable {
+                                    if (myOrgName.isEmpty()) isEditingOrg = true else showMyOrgDetails = true
+                                },
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF3E5F5))
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(if (myOrgName.isEmpty()) "Создать организацию" else "Моя организация", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6200EE))
+                                    Text(if (myOrgName.isEmpty()) "+" else "Подробнее >", fontSize = 14.sp, color = Color.Gray)
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                if (myOrgName.isEmpty()) {
+                                    Text("У вас пока нет организации. Нажмите, чтобы создать.", fontSize = 14.sp, color = Color.DarkGray)
+                                } else {
+                                    Text(text = myOrgName, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    Text(text = myOrgDesc, fontSize = 14.sp, color = Color.DarkGray, maxLines = 2)
+                                }
+                            }
                         }
                     }
                 } else {
-                    items(currentEvents) { event ->
-                        ProfileEventCard(event = event, onClick = { selectedEvent = event })
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5))
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text("Моя статистика", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(text = hours, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6200EE))
+                                        Text(text = "Всего часов", fontSize = 12.sp, color = Color.Gray)
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(text = orgs.toString(), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6200EE))
+                                        Text(text = "Организаций", fontSize = 12.sp, color = Color.Gray)
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(24.dp))
+                    }
+                    item {
+                        Text(
+                            text = "Мои мероприятия", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TabRow(
+                            selectedTabIndex = selectedEventTab,
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF6200EE)
+                        ) {
+                            Tab(selected = selectedEventTab == 0, onClick = { selectedEventTab = 0 }, text = { Text("Записан (${registeredEvents.size})") })
+                            Tab(selected = selectedEventTab == 1, onClick = { selectedEventTab = 1 }, text = { Text("Прошел (${pastEvents.size})") })
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    val currentEvents = if (selectedEventTab == 0) registeredEvents else pastEvents
+                    if (currentEvents.isEmpty()) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                                Text("Здесь пока пусто", color = Color.Gray)
+                            }
+                        }
+                    } else {
+                        items(currentEvents) { event ->
+                            ProfileEventCard(event = event, onClick = { selectedEvent = event })
+                        }
                     }
                 }
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = "Настройки", fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
-                    Column {
-                        SettingsRow(text = "Редактировать профиль", onClick = { viewModel.isEditProfileOpen.value = true })
-                        HorizontalDivider()
-                        if (role == UserRole.VOLUNTEER) {
-                            SettingsRow(text = "Мои подписки", onClick = { showSubscriptionsSheet = true })
+                item {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Text(
+                        text = "Настройки", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+                        Column {
+                            SettingsRow(text = "Редактировать профиль", onClick = { viewModel.isEditProfileOpen.value = true })
                             HorizontalDivider()
+                            if (role == UserRole.VOLUNTEER) {
+                                SettingsRow(text = "Мои подписки", onClick = { showSubscriptionsSheet = true })
+                                HorizontalDivider()
+                            }
+                            SettingsRow(text = "Уведомления", onClick = {})
                         }
-                        SettingsRow(text = "Уведомления", onClick = {})
                     }
                 }
             }
         }
-
         if (showSubscriptionsSheet) {
             MySubscriptionsSheet(
                 subscriptions = mySubscriptions,
@@ -257,7 +258,6 @@ fun ProfileScreen(
                 }
             )
         }
-        
         if (selectedSubscription != null) {
             OrganizationDetailsSheet(
                 org = selectedSubscription!!,
@@ -269,7 +269,6 @@ fun ProfileScreen(
                 onWriteClick = { selectedSubscription = null }
             )
         }
-
         if (showMyOrgDetails) {
             val myOrgItem = OrganizationItem(
                 id = 1L, name = myOrgName, description = myOrgDesc, rating = 4.9f, isSubscribed = true
@@ -284,15 +283,18 @@ fun ProfileScreen(
                 }
             )
         }
-
         if (selectedEvent != null) {
             val isRegisteredTab = selectedEventTab == 0
             EventDetailsSheet(
-                event = if (isRegisteredTab) selectedEvent!!.copy(isApplied = true) else selectedEvent!!,
+                event = selectedEvent!!,
                 onDismiss = { selectedEvent = null },
                 onWriteClick = { /* Пусто для профиля */ },
                 showActionButtons = isRegisteredTab,
-                onCancelClick = { /* Логика отмены заявки */ }
+                onActionClick = {},
+                onCancelClick = {
+                    viewModel.cancelApplication(selectedEvent!!.id)
+                    selectedEvent = null
+                }
             )
         }
     }
@@ -307,7 +309,7 @@ fun ProfileEventCard(event: EventItem, onClick: () -> Unit) {
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(text = event.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text(text = event.startTime, fontSize = 12.sp, color = Color(0xFF6200EE))
+            Text(text = DateUtils.pretty(event.startTime), fontSize = 12.sp, color = Color(0xFF6200EE))
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = event.descriptionPreview ?: "", fontSize = 13.sp, color = Color.Gray, maxLines = 2)
         }

@@ -36,8 +36,7 @@ async def create_organization(
     return await service.create(data, current_user)
 
 
-# Публичные GET сохранены без авторизации: по ним без ключа ходят
-# feed_service / chat_service / subscription_service.
+# Публичные GET сохранены без авторизации: по ним без ключа ходят feed_service / chat_service / subscription_service.
 @router.get("", response_model=List[OrganizationResponse])
 async def list_organizations(
     category_id: Optional[int] = Query(None, description="Filter by category ID"),
@@ -45,6 +44,19 @@ async def list_organizations(
     service: OrganizationService = Depends(get_service),
 ):
     return await service.get_list(category_id=category_id, verified=verified)
+
+
+@router.get("/my", response_model=OrganizationResponse)
+async def get_my_organization(
+    current_user: CurrentUser = Depends(get_current_user),
+    service: OrganizationService = Depends(get_service),
+):
+    """Организация текущего пользователя (владелец или организатор).
+    404 — у пользователя нет организации."""
+    org = await service.get_my_organization(current_user)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    return org
 
 
 @router.get("/{org_id}", response_model=OrganizationResponse)

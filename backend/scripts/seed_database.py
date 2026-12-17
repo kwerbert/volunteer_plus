@@ -1,9 +1,27 @@
 #!/usr/bin/env python3
+"""
+Seed-скрипт для наполнения БД тестовыми данными.
+
+ДЕМО-АККАУНТЫ (пароль у всех: password123):
+  - volunteer@example.com  — волонтёр (role=volunteer)
+  - organizer@example.com  — организатор (role=organizer), владеет орг. #1 «Зелёный город»
+  - admin@example.com      — админ (is_admin=True)
+  - owner@example.com      — организатор, владеет орг. #2 «Помощь детям»
+  - organizer2@example.com — организатор в орг. #1 (не владелец)
+  - volunteer2@example.com — второй волонтёр
+
+Для защиты:
+  - Волонтёр:    volunteer@example.com / password123
+  - Организатор: organizer@example.com / password123
+                 (POST /api/v1/events с org_id=1 пройдёт require_organizer,
+                  GET /api/v1/organizations/my вернёт организацию #1)
+"""
+
 import asyncio
 import os
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -47,6 +65,33 @@ DATABASE_URL = os.getenv(
 engine = create_async_engine(DATABASE_URL, echo=False)
 session_maker = async_sessionmaker(engine, expire_on_commit=False)
 
+# Таблицы, в которые сид вставляет явные id. После вставки нужно
+# подвинуть serial-последовательности, иначе следующий INSERT без id
+# упадёт с duplicate key.
+_SEED_TABLES_WITH_EXPLICIT_IDS = [
+    ("users", "id"),
+    ("organizer_applications", "id"),
+    ("categories", "id"),
+    ("organizations", "id"),
+    ("events", "id"),
+    ("event_roles", "id"),
+    ("chats", "id"),
+]
+
+
+async def reset_sequences(session: AsyncSession) -> None:
+    """Синхронизирует serial-последовательности с MAX(id) после явных вставок."""
+    for table, col in _SEED_TABLES_WITH_EXPLICIT_IDS:
+        max_id = await session.scalar(text(f"SELECT MAX({col}) FROM {table}"))
+        if max_id is not None:
+            await session.execute(
+                text(
+                    f"SELECT setval(pg_get_serial_sequence('{table}', '{col}'), "
+                    f":max_id, true)"
+                ),
+                {"max_id": max_id},
+            )
+
 
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
@@ -65,8 +110,15 @@ async def seed_all() -> None:
         await seed_subscriptions(session)
         await seed_chats(session)
         await seed_analytics(session)
+        await reset_sequences(session)
         await session.commit()
     print("База данных успешно наполнена тестовыми данными")
+    print("=" * 60)
+    print("ДЕМО-АККАУНТЫ (пароль: password123)")
+    print("  Волонтёр:    volunteer@example.com")
+    print("  Организатор: organizer@example.com  (орг. #1 «Зелёный город»)")
+    print("  Админ:       admin@example.com")
+    print("=" * 60)
 
 
 # Далее все функции seed_* без изменений

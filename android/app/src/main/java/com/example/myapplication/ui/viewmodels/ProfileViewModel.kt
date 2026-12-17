@@ -1,58 +1,52 @@
 package com.example.myapplication.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.models.EventItem
 import com.example.myapplication.data.models.OrganizationInfo
+import com.example.myapplication.data.repository.EventRepository
+import com.example.myapplication.data.repository.RegistrationStore
+import com.example.myapplication.util.DateUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 enum class UserRole { VOLUNTEER, ORGANIZER, ADMIN }
 
 @HiltViewModel
-class ProfileViewModel @Inject constructor() : ViewModel() {
+class ProfileViewModel @Inject constructor(
+    private val registrationStore: RegistrationStore,
+    private val eventRepository: EventRepository
+) : ViewModel() {
     val userName = MutableStateFlow("Иван Волонтеров")
     val userEmail = MutableStateFlow("volunteer@example.com")
     val totalHours = MutableStateFlow("124 часа")
     val organizationsCount = MutableStateFlow(3)
-    
-    // Новые поля для профиля
+
     val birthYear = MutableStateFlow("")
     val profession = MutableStateFlow("")
     val skills = MutableStateFlow("")
     val comments = MutableStateFlow("")
-
     val currentRole = MutableStateFlow(UserRole.VOLUNTEER)
     val isAdmin = MutableStateFlow(false)
     val isOrganizerSubScreenOpen = MutableStateFlow(false)
-    val isEditProfileOpen = MutableStateFlow(false) // Флаг для скрытия меню при редактировании
-
+    val isEditProfileOpen = MutableStateFlow(false)
     val myOrganizationName = MutableStateFlow("")
     val myOrganizationDesc = MutableStateFlow("")
-
     val organizedEvents = MutableStateFlow<List<EventItem>>(emptyList())
 
-    val registeredEvents = MutableStateFlow(
-        listOf(
-            EventItem(
-                id = 101L, title = "Уборка парка Горького",
-                organization = OrganizationInfo(1L, "Эко-Движение"),
-                startTime = "15 мая 2026, 10:00",
-                descriptionPreview = "Не забудьте взять перчатки!"
-            )
-        )
-    )
+    val registeredEvents: StateFlow<List<EventItem>> = registrationStore.registeredEventsFlow
+        .map { events -> events.filter { !DateUtils.isPast(it.startTime) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val pastEvents = MutableStateFlow(
-        listOf(
-            EventItem(
-                id = 103L, title = "Сбор макулатуры",
-                organization = OrganizationInfo(3L, "Зеленый мир"),
-                startTime = "10 апреля 2026",
-                descriptionPreview = "Собрали 500 кг бумаги. Спасибо!"
-            )
-        )
-    )
+    val pastEvents: StateFlow<List<EventItem>> = registrationStore.registeredEventsFlow
+        .map { events -> events.filter { DateUtils.isPast(it.startTime) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val mySubscriptions = MutableStateFlow(
         listOf(
@@ -61,17 +55,19 @@ class ProfileViewModel @Inject constructor() : ViewModel() {
         )
     )
 
+    val toasts = eventRepository.toasts
+
     fun unsubscribe(orgId: Long) {
         mySubscriptions.value = mySubscriptions.value.filter { it.id != orgId }
     }
-    
+
     fun switchRole(role: UserRole) {
         currentRole.value = role
     }
 
     fun updateEvent(updatedEvent: EventItem) {
-        organizedEvents.value = organizedEvents.value.map { 
-            if (it.id == updatedEvent.id) updatedEvent else it 
+        organizedEvents.value = organizedEvents.value.map {
+            if (it.id == updatedEvent.id) updatedEvent else it
         }
     }
 
@@ -84,7 +80,6 @@ class ProfileViewModel @Inject constructor() : ViewModel() {
         myOrganizationDesc.value = description
     }
 
-    // Сохранение профиля
     fun saveProfile(
         newName: String,
         newBirthYear: String,
@@ -98,5 +93,11 @@ class ProfileViewModel @Inject constructor() : ViewModel() {
         skills.value = newSkills
         comments.value = newComments
         isEditProfileOpen.value = false
+    }
+
+    fun cancelApplication(eventId: Long) {
+        viewModelScope.launch {
+            eventRepository.cancel(eventId)
+        }
     }
 }

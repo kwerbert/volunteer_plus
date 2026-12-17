@@ -5,7 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -13,18 +13,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.models.EventItem
+import com.example.myapplication.data.models.EventRole
+import com.example.myapplication.util.DateUtils
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EventDetailsSheet(
     event: EventItem,
     onDismiss: () -> Unit,
     onWriteClick: (String) -> Unit,
-    onActionClick: () -> Unit = {},
+    roles: List<EventRole> = emptyList(),
+    onActionClick: (Long?) -> Unit = {},
     onCancelClick: () -> Unit = {},
     showActionButtons: Boolean = true
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedRoleId by remember(event.id, roles) {
+        mutableStateOf(roles.firstOrNull()?.id)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -44,15 +50,13 @@ fun EventDetailsSheet(
                 color = Color.Black
             )
             Spacer(modifier = Modifier.height(8.dp))
-
             Text(
-                text = "📅 ${event.startTime}",
+                text = "📅 ${DateUtils.pretty(event.startTime)}",
                 fontSize = 16.sp,
                 color = Color(0xFF6200EE),
                 fontWeight = FontWeight.Medium
             )
             Spacer(modifier = Modifier.height(24.dp))
-
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5))
@@ -66,7 +70,7 @@ fun EventDetailsSheet(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(text = "4.9 (24 отзыва)", fontSize = 12.sp, color = Color.Gray)
+                            Text(text = "${event.organization.rating}", fontSize = 12.sp, color = Color.Gray)
                         }
                     }
                     OutlinedButton(onClick = { onWriteClick(event.organization.name) }) {
@@ -74,9 +78,7 @@ fun EventDetailsSheet(
                     }
                 }
             }
-
             Spacer(modifier = Modifier.height(24.dp))
-
             Text(text = "Описание", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -86,8 +88,27 @@ fun EventDetailsSheet(
                 lineHeight = 22.sp
             )
 
-            Spacer(modifier = Modifier.height(32.dp))
+            if (roles.size > 1) {
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(text = "Выберите роль", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(12.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    roles.forEach { role ->
+                        val isSelected = selectedRoleId == role.id
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedRoleId = role.id },
+                            label = { Text("${role.name} • ${role.hoursValue}ч") }
+                        )
+                    }
+                }
+            }
 
+            Spacer(modifier = Modifier.height(32.dp))
             if (showActionButtons) {
                 if (event.isApplied) {
                     Text(
@@ -98,9 +119,8 @@ fun EventDetailsSheet(
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
                     Button(
-                        onClick = { 
+                        onClick = {
                             onCancelClick()
-                            // Убрали onDismiss(), чтобы шторка осталась открытой
                         },
                         modifier = Modifier.fillMaxWidth().height(56.dp),
                         shape = RoundedCornerShape(16.dp),
@@ -110,9 +130,8 @@ fun EventDetailsSheet(
                     }
                 } else {
                     Button(
-                        onClick = { 
-                            onActionClick()
-                            // Убрали onDismiss(), чтобы шторка осталась открытой
+                        onClick = {
+                            onActionClick(if (roles.size > 1) selectedRoleId else roles.firstOrNull()?.id)
                         },
                         modifier = Modifier.fillMaxWidth().height(56.dp),
                         shape = RoundedCornerShape(16.dp),

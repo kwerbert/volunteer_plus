@@ -97,6 +97,25 @@ class OrganizationService:
         # Возвращаем и неактивные: имя нужно чатам и истории мероприятий.
         return await self.db.get(Organization, org_id)
 
+    async def get_my_organization(
+        self, current_user: CurrentUser
+    ) -> Optional[Organization]:
+        """Организация текущего пользователя.
+
+        Приоритет: организация, которой пользователь владеет (role_in_org='owner').
+        Если не владеет ни одной — первая активная организация, где он организатор.
+        Если и такой нет — None (роутер вернёт 404).
+        """
+        owned_id = await self.organizers.get_owned_organization_id(current_user.id)
+        if owned_id is not None:
+            org = await self.db.get(Organization, owned_id)
+            if org and org.is_active:
+                return org
+        org_ids = await self.organizers.get_active_organization_ids(current_user.id)
+        if org_ids:
+            return await self.db.get(Organization, org_ids[0])
+        return None
+
     async def _get_active_org_or_404(self, org_id: int) -> Organization:
         org = await self.db.get(Organization, org_id)
         if not org or not org.is_active:

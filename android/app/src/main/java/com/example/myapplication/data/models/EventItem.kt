@@ -24,9 +24,9 @@ data class EventItem(
     @SerializedName("id") val id: Long = 0,
     @SerializedName("title") val title: String = "",
     @SerializedName("organization") val organization: OrganizationInfo = OrganizationInfo(),
-    @SerializedName("start_time") val startTime: String = "",
-    @SerializedName("end_time") val endTime: String? = null,
-    @SerializedName("description_preview") val descriptionPreview: String? = null,
+    @SerializedName(value = "start_time", alternate = ["start_date"]) val startTime: String = "",
+    @SerializedName(value = "end_time", alternate = ["end_date"]) val endTime: String? = null,
+    @SerializedName(value = "description_preview", alternate = ["description"]) val descriptionPreview: String? = null,
     @SerializedName("location_lat") val locationLat: Double? = null,
     @SerializedName("location_lon") val locationLon: Double? = null,
     @SerializedName("distance_km") val distanceKm: Double? = null,
@@ -36,6 +36,10 @@ data class EventItem(
     @SerializedName("status") val status: String = "active",
     @SerializedName("has_custom_roles") val hasCustomRoles: Boolean = false,
     @SerializedName("roles") val roles: List<EventRole> = emptyList(),
+
+    // Новые поля из events
+    @SerializedName("org_id") val orgId: Long? = null,
+    @SerializedName("location") val location: String? = null,
 
     // --- пока локальные поля, бэк может их не присылать ---
     @SerializedName("is_applied") val isApplied: Boolean = false,

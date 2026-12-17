@@ -16,4 +16,19 @@ object DateUtils {
             catch (e2: Exception) { iso.take(16).replace('T', ' ') }
         }
     }
+
+    fun isPast(iso: String?): Boolean {
+        if (iso.isNullOrBlank()) return false
+        return try {
+            val time = LocalDateTime.parse(iso.removeSuffix("Z"))
+            time.isBefore(LocalDateTime.now())
+        } catch (e: Exception) {
+            try {
+                val time = OffsetDateTime.parse(iso)
+                time.isBefore(OffsetDateTime.now())
+            } catch (e2: Exception) {
+                false
+            }
+        }
+    }
 }

@@ -17,6 +17,7 @@ import com.example.myapplication.data.models.EventItem
 import com.example.myapplication.ui.components.EventDetailsSheet
 import com.example.myapplication.ui.viewmodels.HomeViewModel
 import com.example.myapplication.util.DateUtils
+import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun HomeScreen(
@@ -24,54 +25,84 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
-    var selectedEvent by remember { mutableStateOf<EventItem?>(null) }
+    val rolesMap by viewModel.eventRoles.collectAsState()
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Только мои подписки", Modifier.weight(1f), fontSize = 15.sp)
-            Switch(checked = state.onlySubscriptions, onCheckedChange = viewModel::setOnlySubscriptions)
+    var selectedEventId by remember { mutableStateOf<Long?>(null) }
+    val selectedEvent = selectedEventId?.let { id ->
+        state.sections.flatMap { it.events }.find { it.id == id }
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        viewModel.toasts.collectLatest { message ->
+            snackbarHostState.showSnackbar(message)
         }
+    }
 
-        when {
-            state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-            state.error != null -> Column(
-                Modifier.fillMaxSize().padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Ошибка: ${state.error}", color = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = viewModel::load) { Text("Повторить") }
+                Text("Только мои подписки", Modifier.weight(1f), fontSize = 15.sp)
+                Switch(checked = state.onlySubscriptions, onCheckedChange = viewModel::setOnlySubscriptions)
             }
-            state.sections.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                Text("Пока нет мероприятий", color = Color.Gray)
-            }
-            else -> LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                state.sections.forEach { section ->
-                    item(key = "h_${section.sectionType}") {
-                        Text(section.sectionTitle, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    }
-                    items(section.events, key = { "${section.sectionType}_${it.id}" }) { event ->
-                        HomeEventCard(event) { selectedEvent = event }
+            when {
+                state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                state.error != null -> Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("Ошибка: ${state.error}", color = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = viewModel::load) { Text("Повторить") }
+                }
+                state.sections.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                    Text("Пока нет мероприятий", color = Color.Gray)
+                }
+                else -> LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    state.sections.forEach { section ->
+                        item(key = "h_${section.sectionType}") {
+                            Text(section.sectionTitle, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        }
+                        items(section.events, key = { "${section.sectionType}_${it.id}" }) { event ->
+                            HomeEventCard(event) { selectedEventId = event.id }
+                        }
                     }
                 }
             }
         }
     }
 
-    selectedEvent?.let {
+    selectedEvent?.let { event ->
+        val roles = rolesMap[event.id] ?: emptyList()
+
+        LaunchedEffect(event.id) {
+            if (event.hasCustomRoles && roles.isEmpty()) {
+                viewModel.loadEventDetails(event.id)
+            }
+        }
+
         EventDetailsSheet(
-            event = it,
-            onDismiss = { selectedEvent = null },
+            event = event,
+            roles = roles,
+            onDismiss = { selectedEventId = null },
             onWriteClick = { orgName ->
-                selectedEvent = null
+                selectedEventId = null
                 onWriteClick(orgName)
+            },
+            onActionClick = { roleId ->
+                viewModel.applyForEvent(event, roleId)
+            },
+            onCancelClick = {
+                viewModel.cancelApplication(event.id)
             }
         )
     }
