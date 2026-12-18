@@ -28,7 +28,6 @@ fun OrganizationDetailsSheet(
     onEditClick: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -48,23 +47,27 @@ fun OrganizationDetailsSheet(
                 Text(text = org.name.take(1).uppercase(), fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
             Spacer(modifier = Modifier.height(16.dp))
-
             Text(text = org.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+            if (org.isVerified) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "✓ Проверенная организация",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF2E7D32)
+                )
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(text = "${org.rating} (на основе отзывов)", fontSize = 14.sp, color = Color.Gray)
             }
-
             Spacer(modifier = Modifier.height(24.dp))
-
             Text(text = "О нас", modifier = Modifier.fillMaxWidth(), fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             Text(text = org.description, modifier = Modifier.fillMaxWidth(), fontSize = 15.sp, color = Color.DarkGray, lineHeight = 22.sp)
-
             Spacer(modifier = Modifier.height(32.dp))
-
             // ЛОГИКА КНОПОК
             if (isOwnOrganization) {
                 Button(
@@ -91,7 +94,6 @@ fun OrganizationDetailsSheet(
                     ) {
                         Text(if (org.isSubscribed) "Отписаться" else "Подписаться")
                     }
-
                     OutlinedButton(
                         onClick = onWriteClick,
                         modifier = Modifier.weight(1f).height(50.dp),

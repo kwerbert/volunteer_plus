@@ -4,6 +4,8 @@ import com.example.myapplication.BuildConfig
 import com.example.myapplication.data.api.AuthApi
 import com.example.myapplication.data.api.EventApi
 import com.example.myapplication.data.api.FeedApi
+import com.example.myapplication.data.api.OrganizationApi
+import com.example.myapplication.data.api.SubscriptionApi
 import com.example.myapplication.network.AuthInterceptor
 import com.example.myapplication.network.TokenAuthenticator
 import com.example.myapplication.util.Constants
@@ -47,4 +49,6 @@ object NetworkModule {
     @Provides @Singleton fun provideAuthApi(r: Retrofit): AuthApi = r.create(AuthApi::class.java)
     @Provides @Singleton fun provideFeedApi(r: Retrofit): FeedApi = r.create(FeedApi::class.java)
     @Provides @Singleton fun provideEventApi(r: Retrofit): EventApi = r.create(EventApi::class.java)
+    @Provides @Singleton fun provideOrganizationApi(r: Retrofit): OrganizationApi = r.create(OrganizationApi::class.java)
+    @Provides @Singleton fun provideSubscriptionApi(r: Retrofit): SubscriptionApi = r.create(SubscriptionApi::class.java)
 }

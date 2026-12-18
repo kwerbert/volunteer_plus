@@ -18,6 +18,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.myapplication.ui.components.OrganizationDetailsSheet
 import com.example.myapplication.ui.viewmodels.OrganizationItem
 import com.example.myapplication.ui.viewmodels.OrganizationViewModel
+import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun OrganizationsScreen(
@@ -26,46 +27,72 @@ fun OrganizationsScreen(
 ) {
     val searchQuery by viewModel.searchQuery.collectAsState()
     val organizations by viewModel.filteredOrganizations.collectAsState()
-    var selectedOrg by remember { mutableStateOf<OrganizationItem?>(null) }
+    val isLoading by viewModel.isLoading.collectAsState()
+    val error by viewModel.error.collectAsState()
+    val busyOrgIds by viewModel.busyOrgIds.collectAsState()
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = viewModel::onSearchQueryChange,
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            placeholder = { Text("Поиск организаций...") },
-            singleLine = true
-        )
+    var selectedOrgId by remember { mutableStateOf<Long?>(null) }
+    //Organisation для шторки — из актуального списка, без ручных copy
+    val selectedOrg = selectedOrgId?.let { id -> organizations.find { it.id == id } }
 
-        if (organizations.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Ничего не найдено", color = Color.Gray)
-            }
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
-                items(organizations, key = { it.id }) { org ->
-                    OrganizationCard(
-                        org = org,
-                        onCardClick = { selectedOrg = org },
-                        onSubscribeClick = { viewModel.toggleSubscription(org.id) },
-                        onWriteClick = { onWriteClick(org.name) }
-                    )
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        viewModel.messages.collectLatest { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = viewModel::onSearchQueryChange,
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                placeholder = { Text("Поиск организаций...") },
+                singleLine = true
+            )
+            when {
+                isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                error != null -> Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("Ошибка: $error", color = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = viewModel::refresh) { Text("Повторить") }
+                }
+                organizations.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Ничего не найдено", color = Color.Gray)
+                }
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    items(organizations, key = { it.id }) { org ->
+                        OrganizationCard(
+                            org = org,
+                            isBusy = busyOrgIds.contains(org.id),
+                            onCardClick = { selectedOrgId = org.id },
+                            onSubscribeClick = { viewModel.toggleSubscription(org.id) },
+                            onWriteClick = { onWriteClick(org.name) }
+                        )
+                    }
                 }
             }
         }
     }
 
-    if (selectedOrg != null) {
+    selectedOrg?.let { org ->
         OrganizationDetailsSheet(
-            org = selectedOrg!!,
-            onDismiss = { selectedOrg = null },
-            onSubscribeClick = { 
-                viewModel.toggleSubscription(selectedOrg!!.id) 
-                selectedOrg = selectedOrg!!.copy(isSubscribed = !selectedOrg!!.isSubscribed)
-            },
-            onWriteClick = { 
-                onWriteClick(selectedOrg!!.name)
-                selectedOrg = null
+            org = org,
+            onDismiss = { selectedOrgId = null },
+            onSubscribeClick = { viewModel.toggleSubscription(org.id) },
+            onWriteClick = {
+                onWriteClick(org.name)
+                selectedOrgId = null
             }
         )
     }
@@ -74,6 +101,7 @@ fun OrganizationsScreen(
 @Composable
 fun OrganizationCard(
     org: OrganizationItem,
+    isBusy: Boolean = false,
     onCardClick: () -> Unit,
     onSubscribeClick: () -> Unit,
     onWriteClick: () -> Unit
@@ -97,6 +125,7 @@ fun OrganizationCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onSubscribeClick,
+                    enabled = !isBusy,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (org.isSubscribed) Color.LightGray else Color(0xFF6200EE),

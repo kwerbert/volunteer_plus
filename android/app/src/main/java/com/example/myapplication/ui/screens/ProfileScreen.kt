@@ -271,7 +271,11 @@ fun ProfileScreen(
         }
         if (showMyOrgDetails) {
             val myOrgItem = OrganizationItem(
-                id = 1L, name = myOrgName, description = myOrgDesc, rating = 4.9f, isSubscribed = true
+                id = 1L,
+                name = myOrgName,
+                description = myOrgDesc,
+                rating = 4.9f,
+                isSubscribed = true
             )
             OrganizationDetailsSheet(
                 org = myOrgItem,

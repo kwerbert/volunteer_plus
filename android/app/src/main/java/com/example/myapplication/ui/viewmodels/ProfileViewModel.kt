@@ -3,14 +3,17 @@ package com.example.myapplication.ui.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.models.EventItem
-import com.example.myapplication.data.models.OrganizationInfo
 import com.example.myapplication.data.repository.EventRepository
+import com.example.myapplication.data.repository.OrganizationRepository
 import com.example.myapplication.data.repository.RegistrationStore
 import com.example.myapplication.util.DateUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -21,7 +24,8 @@ enum class UserRole { VOLUNTEER, ORGANIZER, ADMIN }
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val registrationStore: RegistrationStore,
-    private val eventRepository: EventRepository
+    private val eventRepository: EventRepository,
+    private val organizationRepository: OrganizationRepository
 ) : ViewModel() {
     val userName = MutableStateFlow("Иван Волонтеров")
     val userEmail = MutableStateFlow("volunteer@example.com")
@@ -48,17 +52,28 @@ class ProfileViewModel @Inject constructor(
         .map { events -> events.filter { DateUtils.isPast(it.startTime) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val mySubscriptions = MutableStateFlow(
-        listOf(
-            OrganizationItem(1L, "Эко-Движение", "Помощь природе и городским паркам", 4.9f, true),
-            OrganizationItem(2L, "Добрые руки", "Приют для бездомных животных", 4.7f, true)
-        )
-    )
+    val mySubscriptions: StateFlow<List<OrganizationItem>> = organizationRepository.organizations
+        .map { orgs -> orgs.filter { it.isSubscribed } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val toasts = eventRepository.toasts
+    private val _toasts = MutableSharedFlow<String>()
+    val toasts: SharedFlow<String> = _toasts.asSharedFlow()
+
+    init {
+        viewModelScope.launch {
+            eventRepository.toasts.collect { _toasts.emit(it) }
+        }
+        viewModelScope.launch {
+            organizationRepository.refresh()
+                .onFailure { _toasts.emit(it.message ?: "Неизвестная ошибка") }
+        }
+    }
 
     fun unsubscribe(orgId: Long) {
-        mySubscriptions.value = mySubscriptions.value.filter { it.id != orgId }
+        viewModelScope.launch {
+            organizationRepository.toggleSubscription(orgId)
+                .onFailure { _toasts.emit(it.message ?: "Неизвестная ошибка") }
+        }
     }
 
     fun switchRole(role: UserRole) {
