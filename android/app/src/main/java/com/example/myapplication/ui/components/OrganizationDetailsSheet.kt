@@ -23,7 +23,7 @@ fun OrganizationDetailsSheet(
     org: OrganizationItem,
     onDismiss: () -> Unit,
     onSubscribeClick: () -> Unit = {},
-    onWriteClick: () -> Unit = {},
+    onWriteClick: (Long, String) -> Unit = { _, _ -> },
     isOwnOrganization: Boolean = false,
     onEditClick: () -> Unit = {}
 ) {
@@ -95,12 +95,10 @@ fun OrganizationDetailsSheet(
                         Text(if (org.isSubscribed) "Отписаться" else "Подписаться")
                     }
                     OutlinedButton(
-                        onClick = onWriteClick,
+                        onClick = { onWriteClick(org.id, org.name) },
                         modifier = Modifier.weight(1f).height(50.dp),
                         shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Написать")
-                    }
+                    ) { Text("Написать") }
                 }
             }
         }

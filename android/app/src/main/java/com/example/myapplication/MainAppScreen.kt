@@ -6,7 +6,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -18,6 +17,8 @@ import com.example.myapplication.ui.viewmodels.ChatItem
 import com.example.myapplication.ui.viewmodels.ChatViewModel
 import com.example.myapplication.ui.viewmodels.ProfileViewModel
 import com.example.myapplication.ui.viewmodels.UserRole
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,25 +32,36 @@ fun MainAppScreen(
     val isEditProfileOpen by profileViewModel.isEditProfileOpen.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeChat by remember { mutableStateOf<ChatItem?>(null) }
-    
+
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        chatViewModel.toasts.collectLatest { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
     // Запоминаем предыдущую роль, чтобы корректно обработать смену
     var previousRole by remember { mutableStateOf(role) }
-
     LaunchedEffect(role) {
         if (previousRole != role) {
-            // Проверяем, был ли пользователь на вкладке "Профиль"
             val wasOnProfile = (previousRole == UserRole.VOLUNTEER && selectedTab == 3) ||
-                               (previousRole == UserRole.ORGANIZER && selectedTab == 2)
-            
-            // Если да — остаёмся в профиле (у новой роли он на другой позиции)
+                    (previousRole == UserRole.ORGANIZER && selectedTab == 2)
             selectedTab = if (wasOnProfile) {
                 if (role == UserRole.VOLUNTEER) 3 else 2
             } else {
-                0 // Иначе сбрасываем на первую вкладку
+                0
             }
             profileViewModel.isOrganizerSubScreenOpen.value = false
             previousRole = role
         }
+    }
+
+    // Освежаем список чатов при переходе на вкладку «Чаты»
+    LaunchedEffect(selectedTab, role) {
+        val chatTab = if (role == UserRole.ORGANIZER) 1 else 2
+        if (selectedTab == chatTab) chatViewModel.loadChats()
     }
 
     val topBarTitle = when {
@@ -61,13 +73,23 @@ fun MainAppScreen(
         else -> "Волонтер+"
     }
 
-    val openChatWithOrg = { orgName: String ->
-        val newChat = chatViewModel.createChat(orgName)
-        activeChat = newChat
-        selectedTab = if (role == UserRole.ORGANIZER) 1 else 2
+    val openChatWithOrg: (Long, String) -> Unit = { orgId, orgName ->
+        coroutineScope.launch {
+            if (orgId == 0L) {
+                snackbarHostState.showSnackbar("Не удалось определить организацию")
+            } else {
+                val chat = chatViewModel.openOrganizerChat(orgId, orgName)
+                if (chat != null) {
+                    activeChat = chat
+                    selectedTab = if (role == UserRole.ORGANIZER) 1 else 2
+                }
+                // при null тост уже отправлен из ChatViewModel
+            }
+        }
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (activeChat != null) {
                 TopAppBar(
@@ -154,20 +176,21 @@ fun MainAppScreen(
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
             if (activeChat != null) {
-                ChatDetailScreen()
+                ChatDetailScreen(chatId = activeChat!!.id, viewModel = chatViewModel)
             } else {
                 if (role == UserRole.ORGANIZER) {
                     when (selectedTab) {
                         0 -> OrganizerEventsScreen(viewModel = profileViewModel)
                         1 -> ChatListScreen(viewModel = chatViewModel, onChatClick = { activeChat = it })
-                        2 -> ProfileScreen(viewModel = profileViewModel)
+                        2 -> ProfileScreen(viewModel = profileViewModel, onWriteClick = openChatWithOrg)
+                        else -> OrganizerEventsScreen(viewModel = profileViewModel)
                     }
                 } else {
                     when (selectedTab) {
                         0 -> HomeScreen(onWriteClick = openChatWithOrg)
                         1 -> OrganizationsScreen(onWriteClick = openChatWithOrg)
                         2 -> ChatListScreen(viewModel = chatViewModel, onChatClick = { activeChat = it })
-                        3 -> ProfileScreen(viewModel = profileViewModel)
+                        3 -> ProfileScreen(viewModel = profileViewModel, onWriteClick = openChatWithOrg)
                     }
                 }
             }

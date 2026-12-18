@@ -21,7 +21,7 @@ import com.example.myapplication.util.DateUtils
 fun EventDetailsSheet(
     event: EventItem,
     onDismiss: () -> Unit,
-    onWriteClick: (String) -> Unit,
+    onWriteClick: (Long, String) -> Unit,
     roles: List<EventRole> = emptyList(),
     onActionClick: (Long?) -> Unit = {},
     onCancelClick: () -> Unit = {},
@@ -73,7 +73,10 @@ fun EventDetailsSheet(
                             Text(text = "${event.organization.rating}", fontSize = 12.sp, color = Color.Gray)
                         }
                     }
-                    OutlinedButton(onClick = { onWriteClick(event.organization.name) }) {
+                    OutlinedButton(onClick = {
+                        // фид: organization.id; деталь events: org_id
+                        onWriteClick(event.orgId ?: event.organization.id, event.organization.name)
+                    }) {
                         Text("Написать")
                     }
                 }
@@ -87,7 +90,6 @@ fun EventDetailsSheet(
                 color = Color.DarkGray,
                 lineHeight = 22.sp
             )
-
             if (roles.size > 1) {
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(text = "Выберите роль", fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -107,7 +109,6 @@ fun EventDetailsSheet(
                     }
                 }
             }
-
             Spacer(modifier = Modifier.height(32.dp))
             if (showActionButtons) {
                 if (event.isApplied) {

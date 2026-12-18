@@ -2,6 +2,7 @@ package com.example.myapplication.di
 
 import com.example.myapplication.BuildConfig
 import com.example.myapplication.data.api.AuthApi
+import com.example.myapplication.data.api.ChatApi
 import com.example.myapplication.data.api.EventApi
 import com.example.myapplication.data.api.FeedApi
 import com.example.myapplication.data.api.OrganizationApi
@@ -51,4 +52,5 @@ object NetworkModule {
     @Provides @Singleton fun provideEventApi(r: Retrofit): EventApi = r.create(EventApi::class.java)
     @Provides @Singleton fun provideOrganizationApi(r: Retrofit): OrganizationApi = r.create(OrganizationApi::class.java)
     @Provides @Singleton fun provideSubscriptionApi(r: Retrofit): SubscriptionApi = r.create(SubscriptionApi::class.java)
+    @Provides @Singleton fun provideChatApi(r: Retrofit): ChatApi = r.create(ChatApi::class.java)
 }

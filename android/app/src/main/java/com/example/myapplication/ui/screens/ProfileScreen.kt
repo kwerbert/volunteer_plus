@@ -32,7 +32,8 @@ import kotlinx.coroutines.flow.collectLatest
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
-    viewModel: ProfileViewModel = hiltViewModel()
+    viewModel: ProfileViewModel = hiltViewModel(),
+    onWriteClick: (Long, String) -> Unit = { _, _ -> }
 ) {
     val name by viewModel.userName.collectAsState()
     val email by viewModel.userEmail.collectAsState()
@@ -266,7 +267,10 @@ fun ProfileScreen(
                     viewModel.unsubscribe(selectedSubscription!!.id)
                     selectedSubscription = null
                 },
-                onWriteClick = { selectedSubscription = null }
+                onWriteClick = { orgId, orgName ->
+                    selectedSubscription = null
+                    onWriteClick(orgId, orgName)
+                }
             )
         }
         if (showMyOrgDetails) {
@@ -292,7 +296,10 @@ fun ProfileScreen(
             EventDetailsSheet(
                 event = selectedEvent!!,
                 onDismiss = { selectedEvent = null },
-                onWriteClick = { /* Пусто для профиля */ },
+                onWriteClick = { orgId, orgName ->
+                    selectedEvent = null
+                    onWriteClick(orgId, orgName)
+                },
                 showActionButtons = isRegisteredTab,
                 onActionClick = {},
                 onCancelClick = {

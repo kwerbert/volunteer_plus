@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun HomeScreen(
-    onWriteClick: (String) -> Unit = {},
+    onWriteClick: (Long, String) -> Unit = { _, _ -> },
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -83,20 +83,18 @@ fun HomeScreen(
 
     selectedEvent?.let { event ->
         val roles = rolesMap[event.id] ?: emptyList()
-
         LaunchedEffect(event.id) {
             if (event.hasCustomRoles && roles.isEmpty()) {
                 viewModel.loadEventDetails(event.id)
             }
         }
-
         EventDetailsSheet(
             event = event,
             roles = roles,
             onDismiss = { selectedEventId = null },
-            onWriteClick = { orgName ->
+            onWriteClick = { orgId, orgName ->
                 selectedEventId = null
-                onWriteClick(orgName)
+                onWriteClick(orgId, orgName)
             },
             onActionClick = { roleId ->
                 viewModel.applyForEvent(event, roleId)

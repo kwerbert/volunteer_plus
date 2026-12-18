@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun OrganizationsScreen(
-    onWriteClick: (String) -> Unit,
+    onWriteClick: (Long, String) -> Unit,
     viewModel: OrganizationViewModel = hiltViewModel()
 ) {
     val searchQuery by viewModel.searchQuery.collectAsState()
@@ -32,7 +32,7 @@ fun OrganizationsScreen(
     val busyOrgIds by viewModel.busyOrgIds.collectAsState()
 
     var selectedOrgId by remember { mutableStateOf<Long?>(null) }
-    //Organisation для шторки — из актуального списка, без ручных copy
+    // Организация для шторки — из актуального списка, без ручных copy
     val selectedOrg = selectedOrgId?.let { id -> organizations.find { it.id == id } }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -77,7 +77,7 @@ fun OrganizationsScreen(
                             isBusy = busyOrgIds.contains(org.id),
                             onCardClick = { selectedOrgId = org.id },
                             onSubscribeClick = { viewModel.toggleSubscription(org.id) },
-                            onWriteClick = { onWriteClick(org.name) }
+                            onWriteClick = { onWriteClick(org.id, org.name) }
                         )
                     }
                 }
@@ -90,8 +90,8 @@ fun OrganizationsScreen(
             org = org,
             onDismiss = { selectedOrgId = null },
             onSubscribeClick = { viewModel.toggleSubscription(org.id) },
-            onWriteClick = {
-                onWriteClick(org.name)
+            onWriteClick = { orgId, orgName ->
+                onWriteClick(orgId, orgName)
                 selectedOrgId = null
             }
         )
