@@ -32,8 +32,15 @@ fun ChatDetailScreen(
     var inputText by remember(chatId) { mutableStateOf("") }
     val listState = rememberLazyListState()
 
+    // WS: подключение при входе в чат (токен — session.accessToken внутри VM),
+    // дисконнект при выходе и при смене chatId. Поллинг ниже остаётся страховкой.
+    DisposableEffect(chatId) {
+        viewModel.connectWebSocket(chatId)
+        onDispose { viewModel.disconnectWebSocket() }
+    }
+
     // Первая загрузка + read-all, затем поллинг раз в 4.5 сек.
-    // Оставляем и после WS-батча как страховку: дедуп по id делает сосуществование безопасным.
+    // Дедуп по id делает сосуществование WS и поллинга безопасным.
     LaunchedEffect(chatId) {
         viewModel.loadMessages(chatId)
         viewModel.markAllRead(chatId)

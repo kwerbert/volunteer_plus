@@ -8,10 +8,12 @@ import com.example.myapplication.data.api.MessageCreateRequest
 import com.example.myapplication.data.api.MessageResponse
 import com.example.myapplication.data.repository.EventRepository
 import com.example.myapplication.data.repository.OrganizationRepository
+import com.example.myapplication.network.WebSocketManager
 import com.example.myapplication.util.DateUtils
 import com.example.myapplication.util.SessionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -50,7 +52,8 @@ class ChatViewModel @Inject constructor(
     private val chatApi: ChatApi,
     private val organizationRepository: OrganizationRepository,
     private val eventRepository: EventRepository,
-    private val session: SessionManager
+    private val session: SessionManager,
+    private val webSocketManager: WebSocketManager
 ) : ViewModel() {
 
     private val _rawChats = MutableStateFlow<List<ChatResponse>>(emptyList())
@@ -88,6 +91,9 @@ class ChatViewModel @Inject constructor(
     val toasts: SharedFlow<String> = _toasts.asSharedFlow()
 
     private var messagesChatId: Long? = null
+
+    private var wsJob: Job? = null
+    private var wsChatId: Long? = null
 
     init { loadChats() }
 
@@ -208,6 +214,52 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /** WS: вызывается из ChatDetailScreen при входе в чат, токен — session.accessToken. */
+    fun connectWebSocket(chatId: Long) {
+        val token = session.accessToken
+        // Без токена WS не подключаем (close 1008) — доставку страхует поллинг
+        if (token.isNullOrBlank()) return
+        if (wsChatId == chatId && wsJob?.isActive == true) return
+        wsJob?.cancel()
+        wsChatId = chatId
+        wsJob = viewModelScope.launch {
+            webSocketManager.incomingMessages.collect { payload ->
+                if (payload.chatId == chatId && messagesChatId == chatId) {
+                    // Тот же путь, что и у поллинга: дедуп по id + сортировка по id ↑
+                    mergeMessages(chatId, listOf(payload.toMessageResponse()))
+                    _rawChats.update { chats ->
+                        chats.map { chat ->
+                            if (chat.id == chatId) {
+                                chat.copy(
+                                    lastMessage = payload.content,
+                                    updatedAt = payload.createdAt ?: chat.updatedAt
+                                )
+                            } else chat
+                        }
+                    }
+                    // Чат открыт — входящее от других сразу помечаем прочитанным
+                    if (payload.senderId != session.getCurrentUserId()) {
+                        markAllRead(chatId)
+                    }
+                }
+            }
+        }
+        webSocketManager.connect(chatId, token)
+    }
+
+    /** Дисконнект при выходе из чата (DisposableEffect.onDispose). */
+    fun disconnectWebSocket() {
+        wsJob?.cancel()
+        wsJob = null
+        wsChatId = null
+        webSocketManager.disconnect()
+    }
+
+    override fun onCleared() {
+        webSocketManager.disconnect()
+        super.onCleared()
+    }
+
     /** Дедуп по id (свежая версия побеждает), сортировка по id ↑. */
     private fun mergeMessages(chatId: Long, incoming: List<MessageResponse>) {
         val myId = session.getCurrentUserId()
@@ -228,6 +280,18 @@ class ChatViewModel @Inject constructor(
             .values
             .sortedBy { it.id }
     }
+
+    private fun WebSocketManager.MessagePayload.toMessageResponse(): MessageResponse = MessageResponse(
+        id = id,
+        chatId = chatId,
+        senderId = senderId,
+        content = content,
+        messageType = messageType,
+        attachmentUrl = attachmentUrl,
+        isRead = isRead,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
 
     /** GET /events/{id} по уникальным event_id, кэш в VM. */
     private fun loadEventTitles(chats: List<ChatResponse>) {
