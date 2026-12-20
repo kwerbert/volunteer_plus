@@ -14,6 +14,7 @@ from app.services.organization_service.schemas import (
     OrganizationCreate,
     OrganizationOrganizerResponse,
     OrganizationResponse,
+    OrganizationUpdate,
     OrganizationVerify,
     OrganizerAddRequest,
 )
@@ -105,6 +106,19 @@ async def remove_organizer(
     """Убрать организатора. Только владелец; владельца удалить нельзя."""
     await service.remove_organizer(org_id, user_id, current_user)
     return None
+
+
+# === Обновление организации ===
+@router.patch("/{org_id}", response_model=OrganizationResponse)
+async def update_organization(
+    org_id: int,
+    data: OrganizationUpdate,
+    current_user: CurrentUser = Depends(get_current_user),
+    service: OrganizationService = Depends(get_service),
+):
+    """Обновление организации. Только владелец.
+    404 — орг не найдена/неактивна; 400 — имя занято другой организацией."""
+    return await service.update(org_id, data, current_user)
 
 
 # === Удаление организации (мягкое) ===

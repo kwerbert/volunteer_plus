@@ -344,6 +344,101 @@ async def test_remove_non_member_404(client):
     assert resp.status_code == 404
 
 
+# === Обновление организации (PATCH) ===
+@pytest.mark.asyncio
+async def test_update_organization_by_owner(client):
+    org_id = await create_org(client, "Old Name")
+    resp = await client.patch(
+        f"/api/v1/organizations/{org_id}",
+        json={"name": "New Name", "description": "Updated description"},
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["id"] == org_id
+    assert data["name"] == "New Name"
+    assert data["description"] == "Updated description"
+    assert data["owner_user_id"] == OWNER.id
+    # Изменения реально сохранены
+    got = (await client.get(f"/api/v1/organizations/{org_id}")).json()
+    assert got["name"] == "New Name"
+    assert got["description"] == "Updated description"
+
+
+@pytest.mark.asyncio
+async def test_update_organization_partial_keeps_name(client):
+    org_id = await create_org(client, "Keep Name")
+    resp = await client.patch(
+        f"/api/v1/organizations/{org_id}", json={"description": "Only description"}
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["name"] == "Keep Name"
+    assert resp.json()["description"] == "Only description"
+
+
+@pytest.mark.asyncio
+async def test_update_organization_same_name_ok(client):
+    org_id = await create_org(client, "Same Name")
+    resp = await client.patch(
+        f"/api/v1/organizations/{org_id}",
+        json={"name": "Same Name", "description": "d"},
+    )
+    assert resp.status_code == 200, resp.text
+
+
+@pytest.mark.asyncio
+async def test_update_organization_forbidden_for_non_owner(client):
+    org_id = await create_org(client)
+    login_as(OTHER_ORGANIZER)  # не владелец и вообще не участник
+    resp = await client.patch(
+        f"/api/v1/organizations/{org_id}", json={"name": "Hacked Name"}
+    )
+    assert resp.status_code == 403
+    assert (await client.get(f"/api/v1/organizations/{org_id}")).json()[
+        "name"
+    ] == "Test Org"
+
+
+@pytest.mark.asyncio
+async def test_update_organization_duplicate_name_400(client):
+    org_id = await create_org(client, "First Org")
+    login_as(OTHER_ORGANIZER)
+    assert (
+        await client.post("/api/v1/organizations", json={"name": "Second Org"})
+    ).status_code == 201
+    login_as(OWNER)
+    resp = await client.patch(
+        f"/api/v1/organizations/{org_id}", json={"name": "Second Org"}
+    )
+    assert resp.status_code == 400
+    assert "already exists" in resp.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_update_organization_not_found_404(client):
+    login_as(OWNER)
+    resp = await client.patch(
+        "/api/v1/organizations/999999", json={"name": "Ghost Org"}
+    )
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_update_inactive_organization_404(client):
+    org_id = await create_org(client, "Doomed Org")
+    assert (await client.delete(f"/api/v1/organizations/{org_id}")).status_code == 204
+    resp = await client.patch(
+        f"/api/v1/organizations/{org_id}", json={"name": "Revived Org"}
+    )
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_update_organization_short_name_422(client):
+    org_id = await create_org(client)
+    resp = await client.patch(f"/api/v1/organizations/{org_id}", json={"name": "ab"})
+    assert resp.status_code == 422
+
+
 # === Удаление организации ===
 
 
