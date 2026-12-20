@@ -1,6 +1,8 @@
 package com.example.myapplication.data.repository
 
 import com.example.myapplication.data.api.EventApi
+import com.example.myapplication.data.api.EventCreate
+import com.example.myapplication.data.api.EventUpdate
 import com.example.myapplication.data.api.RegisterRequest
 import com.example.myapplication.data.models.EventItem
 import com.example.myapplication.util.SessionManager
@@ -22,8 +24,47 @@ class EventRepository @Inject constructor(
     suspend fun getDetail(eventId: Long): Result<EventItem> = runCatching {
         val response = api.getEventDetail(eventId)
         if (response.isSuccessful) {
-            response.body() ?: throw Exception("Пустой ответ")
+            val event = response.body() ?: throw Exception("Пустой ответ")
+            event.copy(isPast = event.status != "active")
         } else {
+            throw Exception(parseError(response.errorBody()?.string(), response.code()))
+        }
+    }
+
+    /** Список мероприятий организатора. В элементе roles всегда [] — часы/счётчики только из детали. */
+    suspend fun getOrganizerEvents(orgId: Long, statuses: List<String>): Result<List<EventItem>> = runCatching {
+        val response = api.getEvents(orgIds = listOf(orgId), status = statuses)
+        if (response.isSuccessful) {
+            (response.body() ?: emptyList()).map { it.copy(isPast = it.status != "active") }
+        } else {
+            throw Exception(parseError(response.errorBody()?.string(), response.code()))
+        }
+    }
+
+    suspend fun createEvent(request: EventCreate): Result<EventItem> = runCatching {
+        val response = api.createEvent(request)
+        if (response.isSuccessful) {
+            val event = response.body() ?: throw Exception("Пустой ответ сервера")
+            event.copy(isPast = event.status != "active")
+        } else {
+            throw Exception(parseError(response.errorBody()?.string(), response.code()))
+        }
+    }
+
+    suspend fun updateEvent(eventId: Long, request: EventUpdate): Result<EventItem> = runCatching {
+        val response = api.updateEvent(eventId, request)
+        if (response.isSuccessful) {
+            val event = response.body() ?: throw Exception("Пустой ответ сервера")
+            event.copy(isPast = event.status != "active")
+        } else {
+            throw Exception(parseError(response.errorBody()?.string(), response.code()))
+        }
+    }
+
+    /** Мягкая отмена мероприятия. */
+    suspend fun cancelEvent(eventId: Long): Result<Unit> = runCatching {
+        val response = api.deleteEvent(eventId)
+        if (!response.isSuccessful) {
             throw Exception(parseError(response.errorBody()?.string(), response.code()))
         }
     }
@@ -65,9 +106,9 @@ class EventRepository @Inject constructor(
     private fun parseError(errorBody: String?, code: Int): String {
         if (errorBody.isNullOrBlank()) return "Ошибка сервера: $code"
         return try {
-            val json = JSONObject(errorBody)
-            val detail = json.optString("detail")
-            if (detail.isNotBlank()) detail else "Ошибка сервера: $code"
+            // detail может быть массивом (422) — показываем только строку
+            val detail = JSONObject(errorBody).opt("detail")
+            if (detail is String && detail.isNotBlank()) detail else "Ошибка сервера: $code"
         } catch (e: Exception) {
             "Ошибка сервера: $code"
         }

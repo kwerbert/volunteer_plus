@@ -9,7 +9,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -26,7 +25,6 @@ fun OrganizationFormScreen(
 ) {
     var name by remember { mutableStateOf(initialName) }
     var description by remember { mutableStateOf(initialDesc) }
-
     val isCreating = initialName.isEmpty()
 
     Column(modifier = Modifier.fillMaxSize().background(Color.White).imePadding()) {
@@ -39,7 +37,6 @@ fun OrganizationFormScreen(
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF6200EE))
         )
-
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -52,16 +49,15 @@ fun OrganizationFormScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 16.dp)
             )
-
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text("Название организации") },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                supportingText = { Text("Минимум 3 символа") }
             )
             Spacer(modifier = Modifier.height(16.dp))
-
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
@@ -70,14 +66,14 @@ fun OrganizationFormScreen(
                 minLines = 5
             )
         }
-
         Button(
-            onClick = { onSaveClick(name, description) },
+            onClick = { onSaveClick(name.trim(), description.trim()) },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(24.dp)
                 .height(56.dp),
-            enabled = name.isNotBlank(),
+            // На бэке name 3..255 — не отправляем заведомо невалидное
+            enabled = name.trim().length >= 3,
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
         ) {

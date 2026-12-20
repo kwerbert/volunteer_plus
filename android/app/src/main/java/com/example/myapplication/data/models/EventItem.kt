@@ -37,16 +37,11 @@ data class EventItem(
     @SerializedName("has_custom_roles") val hasCustomRoles: Boolean = false,
     @SerializedName("roles") val roles: List<EventRole> = emptyList(),
 
-    // Новые поля из events
+    // Поля формата events
     @SerializedName("org_id") val orgId: Long? = null,
     @SerializedName("location") val location: String? = null,
 
-    // --- пока локальные поля, бэк может их не присылать ---
+    // --- локальные поля, бэк может их не присылать ---
     @SerializedName("is_applied") val isApplied: Boolean = false,
-    @SerializedName("required_volunteers") val requiredVolunteers: Int? = null,
-    @SerializedName("what_to_do") val whatToDo: String? = null,
-    @SerializedName("volunteer_requirements") val volunteerRequirements: String? = null,
-    @SerializedName("additional_info") val additionalInfo: String? = null,
-    @SerializedName("hours_reward") val hoursReward: Int? = null,
     @SerializedName("is_past") val isPast: Boolean = false
 )

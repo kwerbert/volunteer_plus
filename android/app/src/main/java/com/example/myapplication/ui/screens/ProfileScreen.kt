@@ -40,6 +40,7 @@ fun ProfileScreen(
     val hours by viewModel.totalHours.collectAsState()
     val orgs by viewModel.organizationsCount.collectAsState()
     val role by viewModel.currentRole.collectAsState()
+    val myOrganization by viewModel.myOrganization.collectAsState()
     val myOrgName by viewModel.myOrganizationName.collectAsState()
     val myOrgDesc by viewModel.myOrganizationDesc.collectAsState()
     val mySubscriptions by viewModel.mySubscriptions.collectAsState()
@@ -274,11 +275,14 @@ fun ProfileScreen(
             )
         }
         if (showMyOrgDetails) {
+            // Реальные данные из GET /organizations/my, не мок
+            val org = myOrganization
             val myOrgItem = OrganizationItem(
-                id = 1L,
-                name = myOrgName,
-                description = myOrgDesc,
-                rating = 4.9f,
+                id = org?.id ?: 0L,
+                name = org?.name.orEmpty(),
+                description = org?.description.orEmpty(),
+                rating = org?.rating ?: 0f,
+                isVerified = org?.isVerified ?: false,
                 isSubscribed = true
             )
             OrganizationDetailsSheet(

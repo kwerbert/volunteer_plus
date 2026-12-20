@@ -1,6 +1,8 @@
 package com.example.myapplication.data.repository
 
 import com.example.myapplication.data.api.OrganizationApi
+import com.example.myapplication.data.api.OrganizationCreateRequest
+import com.example.myapplication.data.api.OrganizationResponse
 import com.example.myapplication.data.api.SubscribeRequest
 import com.example.myapplication.data.api.SubscriptionApi
 import com.example.myapplication.ui.viewmodels.OrganizationItem
@@ -24,6 +26,39 @@ class OrganizationRepository @Inject constructor(
     /** orgId → subId: DELETE /subscriptions/{sub_id}, а не по org_id. */
     private val _subscriptionIds = MutableStateFlow<Map<Long, Long>>(emptyMap())
     val subscriptionIds: StateFlow<Map<Long, Long>> = _subscriptionIds.asStateFlow()
+
+    private val _myOrganization = MutableStateFlow<OrganizationResponse?>(null)
+    val myOrganization: StateFlow<OrganizationResponse?> = _myOrganization.asStateFlow()
+
+    /** 404 (и 403 для не-организатора) → успех с null: «Создать организацию». */
+    suspend fun loadMyOrganization(): Result<OrganizationResponse?> = runCatching {
+        val response = organizationApi.getMyOrganization()
+        when {
+            response.isSuccessful -> {
+                val org = response.body()
+                _myOrganization.value = org
+                org
+            }
+            response.code() == 404 || response.code() == 403 -> {
+                _myOrganization.value = null
+                null
+            }
+            else -> throw Exception(parseError(response.errorBody()?.string(), response.code()))
+        }
+    }
+
+    suspend fun createOrganization(name: String, description: String): Result<OrganizationResponse> = runCatching {
+        val response = organizationApi.createOrganization(
+            OrganizationCreateRequest(name = name, description = description)
+        )
+        if (response.isSuccessful) {
+            val org = response.body() ?: throw Exception("Пустой ответ сервера")
+            _myOrganization.value = org
+            org
+        } else {
+            throw Exception(parseError(response.errorBody()?.string(), response.code()))
+        }
+    }
 
     suspend fun refresh(): Result<Unit> = runCatching {
         val userId = session.getCurrentUserId()
