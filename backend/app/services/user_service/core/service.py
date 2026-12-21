@@ -62,6 +62,17 @@ class UserService:
         )
         return self._location_to_dict(location)
 
+    async def update_user_profile(self, user_id: int, update_data: Dict[str, Any]):
+        """Обновление профиля. Разрешаем только безопасные поля."""
+        user = await self.user_repo.get_by_id(user_id)
+        if not user:
+            return None
+        allowed_fields = {"full_name", "phone"}
+        filtered = {k: v for k, v in update_data.items() if k in allowed_fields}
+        if filtered:
+            user = await self.user_repo.update(user_id, **filtered)
+        return user
+
     async def get_user_location(self, user_id: int) -> Optional[Dict[str, Any]]:
         """Получение геолокации пользователя"""
         location = await self.user_repo.get_location(user_id)

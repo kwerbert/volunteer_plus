@@ -174,3 +174,11 @@ class UserRepository:
         await self.session.execute(stmt)
         await self.session.commit()
         return True
+
+    async def get_refresh_token(self, token_hash: str) -> Optional[RefreshToken]:
+        """Поиск записи refresh-токена (whitelist). limit(1) — на случай дублей хеша."""
+        stmt = (
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash).limit(1)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().first()

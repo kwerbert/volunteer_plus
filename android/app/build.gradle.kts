@@ -14,8 +14,16 @@ android {
         applicationId = "com.example.myapplication"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+
+        // При желании можно динамически передавать и внутренний код версии (целое число)
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
+
+        // Читаем произвольную версию (по умолчанию "1.0")
+        versionName = (project.findProperty("appVersion") as String?) ?: "1.0"
+
+        // ./gradlew assembleDebug -PapiBaseUrl="http://192.168.1"
+        val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?) ?: "http://10.0.2"
+        buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl.trimEnd('/')}/\"")
     }
 
     buildTypes {

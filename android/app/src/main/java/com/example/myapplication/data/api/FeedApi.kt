@@ -10,6 +10,12 @@ interface FeedApi {
     suspend fun getFeed(
         @Query("user_id") userId: Long,
         @Query("page") page: Int = 1,
-        @Query("page_size") pageSize: Int = 20
+        @Query("page_size") pageSize: Int = 20,
+        @Query("show_only_subscriptions") onlySubscriptions: Boolean? = null,
+        @Query("location_lat") lat: Double? = null,
+        @Query("location_lon") lon: Double? = null,
+        @Query("radius_km") radiusKm: Int? = null,
+        @Query("date_from") dateFrom: String? = null,
+        @Query("date_to") dateTo: String? = null
     ): Response<FeedResponse>
 }

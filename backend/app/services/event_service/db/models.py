@@ -68,7 +68,13 @@ class Participation(Base):
     user_id = Column(Integer, nullable=False)
     role_id = Column(Integer, ForeignKey("event_roles.id"), nullable=True)
     status = Column(
-        SQLEnum(ParticipationStatus), default=ParticipationStatus.REGISTERED
+        SQLEnum(
+            ParticipationStatus,
+            native_enum=False,
+            values_callable=lambda e: [m.value for m in e],
+        ),
+        default=ParticipationStatus.REGISTERED,
+        nullable=False,
     )
     registered_at = Column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)

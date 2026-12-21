@@ -83,27 +83,28 @@ class AuthService:
 
     async def refresh_tokens(self, refresh_token: str) -> dict:
         """
-        Обновление access токена по refresh токену
+        Обновление access токена по refresh токену.
+        Whitelist: токен обязан существовать в БД (запись создаётся при login/register).
+        После `docker compose down -v` таблица пуста → все старые сессии мертвы.
         """
-        # Проверка токена в blacklist
         token_hash = hash_token_for_blacklist(refresh_token)
-        if await self.user_repo.is_token_revoked(token_hash):
+        stored = await self.user_repo.get_refresh_token(token_hash)
+        if stored is None:
+            raise ValueError("Сессия недействительна, войдите заново")
+        if stored.revoked:
             raise ValueError("Токен отозван")
+        if stored.expires_at < datetime.now(timezone.utc):
+            raise ValueError("Срок действия refresh токена истёк")
 
-        # Декодирование refresh токена
         payload = decode_token(refresh_token, token_type="refresh")
         if not payload:
             raise ValueError("Невалидный refresh токен")
-
         user_id = payload.get("user_id")
         if not user_id:
             raise ValueError("Невалидный refresh токен")
-
         user = await self.user_repo.get_by_id(user_id)
         if not user or not user.is_active:
             raise ValueError("Пользователь не найден или неактивен")
-
-        # Генерация новых токенов
         return await self._generate_tokens(user)
 
     async def logout(self, refresh_token: str) -> bool:

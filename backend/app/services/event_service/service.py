@@ -47,6 +47,8 @@ def _as_utc(value: Optional[datetime]) -> Optional[datetime]:
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc)
+
+
 class EventService:
     def __init__(self, db: AsyncSession):
         self.db = db
