@@ -1,31 +1,36 @@
 package com.example.myapplication.ui.components
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.data.models.EventItem
+import com.example.myapplication.data.models.EventRole
+import com.example.myapplication.util.DateUtils
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EventDetailsSheet(
     event: EventItem,
     onDismiss: () -> Unit,
-    actionButtonText: String? = "Зарегистрироваться", // По умолчанию - регистрация
-    onActionClick: (() -> Unit)? = null
+    onWriteClick: (Long, String) -> Unit,
+    roles: List<EventRole> = emptyList(),
+    onActionClick: (Long?) -> Unit = {},
+    onCancelClick: () -> Unit = {},
+    showActionButtons: Boolean = true
 ) {
-    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedRoleId by remember(event.id, roles) {
+        mutableStateOf(roles.firstOrNull()?.id)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -45,15 +50,13 @@ fun EventDetailsSheet(
                 color = Color.Black
             )
             Spacer(modifier = Modifier.height(8.dp))
-
             Text(
-                text = "📅 ${event.startTime}",
+                text = "📅 ${DateUtils.pretty(event.startTime)}",
                 fontSize = 16.sp,
                 color = Color(0xFF6200EE),
                 fontWeight = FontWeight.Medium
             )
             Spacer(modifier = Modifier.height(24.dp))
-
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5))
@@ -67,19 +70,18 @@ fun EventDetailsSheet(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(text = "4.9 (24 отзыва)", fontSize = 12.sp, color = Color.Gray)
+                            Text(text = "${event.organization.rating}", fontSize = 12.sp, color = Color.Gray)
                         }
                     }
-                    OutlinedButton(onClick = { 
-                        Toast.makeText(context, "Переход в чат к организации", Toast.LENGTH_SHORT).show() 
+                    OutlinedButton(onClick = {
+                        // фид: organization.id; деталь events: org_id
+                        onWriteClick(event.orgId ?: event.organization.id, event.organization.name)
                     }) {
                         Text("Написать")
                     }
                 }
             }
-
             Spacer(modifier = Modifier.height(24.dp))
-
             Text(text = "Описание", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -88,25 +90,56 @@ fun EventDetailsSheet(
                 color = Color.DarkGray,
                 lineHeight = 22.sp
             )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // Показываем кнопку, только если передан текст
-            if (actionButtonText != null) {
-                Button(
-                    onClick = { 
-                        onActionClick?.invoke()
-                        onDismiss()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (actionButtonText == "Отказаться") Color.Red else Color(0xFF6200EE)
-                    )
+            if (roles.size > 1) {
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(text = "Выберите роль", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(12.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(actionButtonText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    roles.forEach { role ->
+                        val isSelected = selectedRoleId == role.id
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedRoleId = role.id },
+                            label = { Text("${role.name} • ${role.hoursValue}ч") }
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(32.dp))
+            if (showActionButtons) {
+                if (event.isApplied) {
+                    Text(
+                        text = "🟡 Ваша заявка рассматривается организатором",
+                        color = Color(0xFFFFA000),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+                    Button(
+                        onClick = {
+                            onCancelClick()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
+                    ) {
+                        Text("Отказаться от участия", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            onActionClick(if (roles.size > 1) selectedRoleId else roles.firstOrNull()?.id)
+                        },
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6200EE))
+                    ) {
+                        Text("Подать заявку", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

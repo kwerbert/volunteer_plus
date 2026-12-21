@@ -16,6 +16,14 @@ class OrganizationCreate(OrganizationBase):
     pass
 
 
+class OrganizationUpdate(BaseModel):
+    """PATCH: обновляются только переданные поля (exclude_unset).
+    name=None в теле игнорируется; description=None очищает описание."""
+
+    name: Optional[str] = Field(None, min_length=3, max_length=255)
+    description: Optional[str] = None
+
+
 class OrganizationResponse(OrganizationBase):
     id: int
     is_verified: bool = False

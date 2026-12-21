@@ -10,7 +10,7 @@ from app.utils.notifications_enums import NotificationType
 
 from .db.models import Organization, OrganizationOrganizer, OrgOrganizerRole
 from .db.organizer_repository import OrganizationOrganizerRepository
-from .schemas import CurrentUser, OrganizationCreate
+from .schemas import CurrentUser, OrganizationCreate, OrganizationUpdate
 from .utils.chat_client import add_organizer_to_chats, remove_organizer_from_chats
 from .utils.event_client import cancel_organization_events
 from .utils.http_client import get_user_by_email
@@ -79,6 +79,48 @@ class OrganizationService:
         logger.info("Organization %s created by user %s", org.id, current_user.id)
         return org
 
+    # === Обновление ===
+    async def update(
+        self, org_id: int, data: OrganizationUpdate, current_user: CurrentUser
+    ) -> Organization:
+        """PATCH: меняем только переданные поля. Только владелец.
+        404 — организации нет или она неактивна; 400 — имя занято другой."""
+        org = await self._get_active_org_or_404(org_id)
+        await self._require_owner(org_id, current_user)
+
+        fields = data.model_dump(exclude_unset=True)
+
+        new_name = fields.get("name")
+        if new_name is not None and new_name != org.name:
+            # Зеркало проверки из create, но свою организацию исключаем.
+            # Unique-индекс на name глобальный — проверяем и мягко удалённые.
+            existing = await self.db.execute(
+                select(Organization).where(Organization.name == new_name)
+            )
+            other = existing.scalar_one_or_none()
+            if other is not None and other.id != org_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Organization with this name already exists",
+                )
+            org.name = new_name
+
+        if "description" in fields:
+            org.description = fields["description"]
+
+        try:
+            await self.db.commit()
+        except IntegrityError:
+            # Гонка параллельных переименований — unique-индекс на name.
+            await self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Organization with this name already exists",
+            )
+        await self.db.refresh(org)
+        logger.info("Organization %s updated by user %s", org_id, current_user.id)
+        return org
+
     # === Чтение ===
 
     async def get_list(
@@ -96,6 +138,25 @@ class OrganizationService:
     async def get_by_id(self, org_id: int) -> Optional[Organization]:
         # Возвращаем и неактивные: имя нужно чатам и истории мероприятий.
         return await self.db.get(Organization, org_id)
+
+    async def get_my_organization(
+        self, current_user: CurrentUser
+    ) -> Optional[Organization]:
+        """Организация текущего пользователя.
+
+        Приоритет: организация, которой пользователь владеет (role_in_org='owner').
+        Если не владеет ни одной — первая активная организация, где он организатор.
+        Если и такой нет — None (роутер вернёт 404).
+        """
+        owned_id = await self.organizers.get_owned_organization_id(current_user.id)
+        if owned_id is not None:
+            org = await self.db.get(Organization, owned_id)
+            if org and org.is_active:
+                return org
+        org_ids = await self.organizers.get_active_organization_ids(current_user.id)
+        if org_ids:
+            return await self.db.get(Organization, org_ids[0])
+        return None
 
     async def _get_active_org_or_404(self, org_id: int) -> Organization:
         org = await self.db.get(Organization, org_id)

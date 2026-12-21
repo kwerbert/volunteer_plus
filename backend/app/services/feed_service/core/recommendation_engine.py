@@ -3,9 +3,8 @@ from typing import Any, Dict, List, Optional
 
 import aiohttp
 
-from ..api.schemas import EventPreview, FeedFilterParams
+from ..api.schemas import FeedFilterParams
 from ..config import Settings
-from .event_preview import build_event_preview
 
 logger = logging.getLogger(__name__)
 
@@ -22,8 +21,9 @@ class RecommendationEngine:
         exclude_org_ids: List[int],
         filter_params: FeedFilterParams,
         user_location: Dict[str, Optional[float]],
-    ) -> List[EventPreview]:
-        recommendations: List[EventPreview] = []
+    ) -> List[Dict[str, Any]]:
+        """Сырые словари событий; обогащение оргданными — на стороне feed_generator."""
+        recommendations: List[Dict[str, Any]] = []
         try:
             preferred_roles = await self._get_user_preferred_roles(user_id)
             popular_events = await self._fetch_popular_events(
@@ -31,9 +31,7 @@ class RecommendationEngine:
                 preferred_roles=preferred_roles,
                 filter_params=filter_params,
             )
-            for event in popular_events[:5]:
-                # Нормализация org_id и дат — внутри общего билдера
-                recommendations.append(build_event_preview(event))
+            recommendations = popular_events[:5]
             logger.info(
                 f"Generated {len(recommendations)} recommendations for user {user_id}"
             )

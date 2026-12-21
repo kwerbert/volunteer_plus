@@ -6,7 +6,8 @@ data class FeedResponse(
     @SerializedName("user_id") val userId: Long,
     @SerializedName("generated_at") val generatedAt: String,
     @SerializedName("sections") val sections: List<FeedSection>,
-    @SerializedName("total_events") val totalEvents: Int
+    @SerializedName("total_events") val totalEvents: Int,
+    @SerializedName("has_more") val hasMore: Boolean = false
 )
 
 data class FeedSection(
