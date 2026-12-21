@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.myapplication.data.api.EventUpdate
 import com.example.myapplication.data.models.EventItem
+import com.example.myapplication.ui.viewmodels.OrganizerRoute
 import com.example.myapplication.ui.viewmodels.ProfileViewModel
 import com.example.myapplication.util.DateUtils
 import kotlinx.coroutines.flow.collectLatest
@@ -38,7 +40,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// Участники пока мок — публичных эндпоинтов нет
 data class Participant(
     val id: Long,
     val name: String,
@@ -59,14 +60,14 @@ data class Participant(
 fun OrganizerEventsScreen(
     viewModel: ProfileViewModel = hiltViewModel()
 ) {
-    val upcoming by viewModel.organizerUpcoming.collectAsState()
-    val past by viewModel.organizerPast.collectAsState()
+    val route by viewModel.organizerRoute.collectAsState()
+    val upcoming by viewModel.filteredOrganizerUpcoming.collectAsState()
+    val past by viewModel.filteredOrganizerPast.collectAsState()
+    val searchQuery by viewModel.organizerSearch.collectAsState()
     val isLoading by viewModel.organizerEventsLoading.collectAsState()
+    val isRefreshing by viewModel.organizerRefreshing.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var showParticipantsFor by remember { mutableStateOf<EventItem?>(null) }
-    var detailsEvent by remember { mutableStateOf<EventItem?>(null) }
-    var editEvent by remember { mutableStateOf<EventItem?>(null) }
-    var isCreatingEvent by remember { mutableStateOf(false) }
 
     val participants = remember {
         mutableStateListOf(
@@ -89,97 +90,98 @@ fun OrganizerEventsScreen(
     val currentEvents = if (selectedTab == 0) upcoming else past
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (isCreatingEvent || editEvent != null) {
-            EditEventScreen(
-                event = editEvent,
-                onBackClick = {
-                    if (isCreatingEvent) {
-                        isCreatingEvent = false
-                        viewModel.isOrganizerSubScreenOpen.value = false
-                    } else {
-                        // Назад из редактирования → возвращаемся к деталям, флаг остаётся
-                        editEvent = null
-                    }
-                },
+        when (val r = route) {
+            OrganizerRoute.Create -> EditEventScreen(
+                event = null,
                 onCreate = { title, description, location, maxParticipants, hours, startIso, endIso ->
                     viewModel.createEvent(title, description, location, maxParticipants, hours, startIso, endIso) {
-                        isCreatingEvent = false
-                        // Багфикс: после сохранения нового события прячем суб-экран
-                        viewModel.isOrganizerSubScreenOpen.value = false
+                        viewModel.organizerRoute.value = OrganizerRoute.List
                     }
-                },
+                }
+            )
+
+            is OrganizerRoute.Edit -> EditEventScreen(
+                event = r.event,
                 onUpdate = { update ->
-                    val eventId = editEvent?.id
-                    if (eventId != null) {
-                        viewModel.updateEvent(eventId, update) { updated ->
-                            editEvent = null
-                            detailsEvent = updated
-                        }
+                    viewModel.updateEvent(r.event.id, update) { updated ->
+                        viewModel.organizerRoute.value = OrganizerRoute.Details(updated)
                     }
                 },
                 onCancelEvent = {
-                    val eventId = editEvent?.id
-                    if (eventId != null) {
-                        viewModel.cancelEvent(eventId) {
-                            editEvent = null
-                            detailsEvent = null
-                            viewModel.isOrganizerSubScreenOpen.value = false
-                        }
+                    viewModel.cancelEvent(r.event.id) {
+                        viewModel.organizerRoute.value = OrganizerRoute.List
                     }
                 }
             )
-        } else if (detailsEvent != null) {
-            OrganizerEventDetailsPage(
-                event = detailsEvent!!,
+
+            is OrganizerRoute.Details -> OrganizerEventDetailsPage(
+                event = r.event,
                 viewModel = viewModel,
-                onBackClick = {
-                    viewModel.isOrganizerSubScreenOpen.value = false
-                    detailsEvent = null
-                },
-                onEditClick = {
-                    viewModel.isOrganizerSubScreenOpen.value = true
-                    editEvent = detailsEvent
-                }
+                onEditClick = { viewModel.organizerRoute.value = OrganizerRoute.Edit(r.event) }
             )
-        } else {
-            Column(modifier = Modifier.fillMaxSize()) {
-                TabRow(selectedTabIndex = selectedTab, containerColor = Color.White, contentColor = Color(0xFF6200EE)) {
-                    Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Предстоящие") })
-                    Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Прошедшие") })
-                }
-                when {
-                    isLoading && currentEvents.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Color(0xFF6200EE))
-                    }
-                    currentEvents.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Мероприятий пока нет", color = Color.Gray)
-                    }
-                    else -> LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, bottom = 88.dp)) {
-                        items(currentEvents, key = { it.id }) { event ->
-                            OrganizerEventCard(
-                                event = event,
-                                confirmedCount = participants.count { it.status == "Подтвержден" },
-                                pendingCount = participants.count { it.status == "Ожидает" },
-                                onDetailsClick = {
-                                    viewModel.isOrganizerSubScreenOpen.value = true
-                                    detailsEvent = event
-                                },
-                                onParticipantsClick = { showParticipantsFor = event }
-                            )
+
+            OrganizerRoute.List -> {
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = { viewModel.loadOrganizerEvents(silent = true) },
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = viewModel::onOrganizerSearchChange,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            placeholder = { Text("Поиск мероприятий...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        TabRow(selectedTabIndex = selectedTab, containerColor = Color.White, contentColor = Color(0xFF6200EE)) {
+                            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Предстоящие") })
+                            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Прошедшие") })
+                        }
+                        when {
+                            isLoading && currentEvents.isEmpty() -> Box(
+                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = Color(0xFF6200EE))
+                            }
+                            currentEvents.isEmpty() -> Box(
+                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    if (searchQuery.isNotBlank()) "Ничего не найдено"
+                                    else "Мероприятий пока нет",
+                                    color = Color.Gray
+                                )
+                            }
+                            else -> LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(currentEvents, key = { it.id }) { event ->
+                                    OrganizerEventCard(
+                                        event = event,
+                                        confirmedCount = participants.count { it.status == "Подтвержден" },
+                                        pendingCount = participants.count { it.status == "Ожидает" },
+                                        onDetailsClick = { viewModel.organizerRoute.value = OrganizerRoute.Details(event) },
+                                        onParticipantsClick = { showParticipantsFor = event }
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-            }
-            if (selectedTab == 0) {
-                FloatingActionButton(
-                    onClick = {
-                        viewModel.isOrganizerSubScreenOpen.value = true
-                        isCreatingEvent = true
-                    },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                    containerColor = Color(0xFF6200EE)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Создать", tint = Color.White)
+                    if (selectedTab == 0) {
+                        FloatingActionButton(
+                            onClick = { viewModel.organizerRoute.value = OrganizerRoute.Create },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                            containerColor = Color(0xFF6200EE)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Создать", tint = Color.White)
+                        }
+                    }
                 }
             }
         }
@@ -187,7 +189,11 @@ fun OrganizerEventsScreen(
         SnackbarHost(snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
 
         if (showParticipantsFor != null) {
-            ParticipantsSheet(event = showParticipantsFor!!, participants = participants, onDismiss = { showParticipantsFor = null })
+            ParticipantsSheet(
+                event = showParticipantsFor!!,
+                participants = participants,
+                onDismiss = { showParticipantsFor = null }
+            )
         }
     }
 }
@@ -200,7 +206,7 @@ fun OrganizerEventCard(
     onDetailsClick: () -> Unit,
     onParticipantsClick: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+    Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(text = event.title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(text = DateUtils.pretty(event.startTime), fontSize = 14.sp, color = Color(0xFF6200EE))
@@ -232,15 +238,12 @@ fun OrganizerEventCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrganizerEventDetailsPage(
     event: EventItem,
     viewModel: ProfileViewModel,
-    onBackClick: () -> Unit,
     onEditClick: () -> Unit
 ) {
-    // В списке roles пустые — часы и счётчики только из детали
     var detail by remember(event) { mutableStateOf<EventItem?>(null) }
     var detailLoading by remember(event) { mutableStateOf(true) }
 
@@ -260,11 +263,6 @@ fun OrganizerEventDetailsPage(
     val hoursValue = detail?.roles?.firstOrNull()?.hoursValue
 
     Column(modifier = Modifier.fillMaxSize().background(Color.White)) {
-        TopAppBar(
-            title = { Text("Детали", color = Color.White) },
-            navigationIcon = { IconButton(onClick = onBackClick) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) } },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF6200EE))
-        )
         Column(modifier = Modifier.padding(24.dp).weight(1f).verticalScroll(rememberScrollState())) {
             Text(text = shown.title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
@@ -288,11 +286,7 @@ fun OrganizerEventDetailsPage(
             Text("Участники", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(4.dp))
             if (detailLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    color = Color(0xFF6200EE),
-                    strokeWidth = 2.dp
-                )
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color(0xFF6200EE), strokeWidth = 2.dp)
             } else {
                 Text(text = "Зарегистрировано: ${registeredCount ?: 0} / ${shown.maxParticipants ?: 0}", fontSize = 15.sp, color = Color.DarkGray)
             }
@@ -302,7 +296,7 @@ fun OrganizerEventDetailsPage(
             Text(
                 text = hoursValue?.let { "${formatHours(it)} ч." } ?: "—",
                 fontSize = 15.sp,
-                color = Color(0xFF4CAF50)
+                color = Color(0xFF6200EE)
             )
         }
         Button(
@@ -319,23 +313,19 @@ fun OrganizerEventDetailsPage(
 @Composable
 fun EditEventScreen(
     event: EventItem?,
-    onBackClick: () -> Unit,
-    onCreate: (title: String, description: String, location: String, maxParticipants: Int, hours: Float, startIso: String, endIso: String?) -> Unit,
-    onUpdate: (EventUpdate) -> Unit,
+    onCreate: (title: String, description: String, location: String, maxParticipants: Int, hours: Float, startIso: String, endIso: String?) -> Unit = { _, _, _, _, _, _, _ -> },
+    onUpdate: (EventUpdate) -> Unit = {},
     onCancelEvent: () -> Unit = {}
 ) {
     var title by remember { mutableStateOf(event?.title.orEmpty()) }
     var description by remember { mutableStateOf(event?.descriptionPreview.orEmpty()) }
     var location by remember { mutableStateOf(event?.location.orEmpty()) }
     var participants by remember { mutableStateOf(event?.maxParticipants?.toString().orEmpty()) }
-    // «Часы» — только при создании (в PATCH ролей нет)
     var hours by remember { mutableStateOf(event?.roles?.firstOrNull()?.hoursValue?.let(::formatHours).orEmpty()) }
-
     var startDateTime by remember { mutableStateOf(event?.startTime?.let(::parseToLocal)) }
     var endDateTime by remember { mutableStateOf(event?.endTime?.let(::parseToLocal)) }
     var specifyEnd by remember { mutableStateOf(event?.endTime?.isNotBlank() == true) }
     var formError by remember { mutableStateOf<String?>(null) }
-
     var showStartDatePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
     var showStartTimePicker by remember { mutableStateOf(false) }
@@ -343,11 +333,6 @@ fun EditEventScreen(
     var pendingDateMillis by remember { mutableStateOf<Long?>(null) }
 
     Column(modifier = Modifier.fillMaxSize().background(Color.White).imePadding()) {
-        TopAppBar(
-            title = { Text(if (event == null) "Создание" else "Редактирование", color = Color.White) },
-            navigationIcon = { IconButton(onClick = onBackClick) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) } },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF6200EE))
-        )
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp)) {
             OutlinedTextField(
                 value = title,
@@ -357,8 +342,6 @@ fun EditEventScreen(
                 singleLine = true
             )
             Spacer(modifier = Modifier.height(16.dp))
-
-            // Начало: DatePicker + TimePicker
             Text("Начало *", fontSize = 14.sp, color = Color.Gray)
             Spacer(modifier = Modifier.height(4.dp))
             Card(
@@ -376,16 +359,9 @@ fun EditEventScreen(
             }
             val startForHint = startDateTime
             if (event == null && startForHint != null && !startForHint.isAfter(LocalDateTime.now())) {
-                Text(
-                    text = "Выбранная дата в прошлом",
-                    color = Color.Red,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
+                Text("Выбранная дата в прошлом", color = Color.Red, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
             Spacer(modifier = Modifier.height(12.dp))
-
-            // Конец — опционально
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
                     checked = specifyEnd,
@@ -412,7 +388,6 @@ fun EditEventScreen(
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
-
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
@@ -449,13 +424,11 @@ fun EditEventScreen(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }
-
             if (formError != null) {
                 Text(formError ?: "", color = Color.Red, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
-
         if (event != null) {
             OutlinedButton(
                 onClick = onCancelEvent,
@@ -474,19 +447,14 @@ fun EditEventScreen(
                     start == null -> formError = "Выберите дату и время начала"
                     maxP == null || maxP < 1 -> formError = "Укажите, сколько человек нужно"
                     event == null && (hoursValue == null || hoursValue <= 0f) -> formError = "Укажите волонтерские часы"
-                    // Клиентская проверка «не в прошлом» — только для создания (иначе бэк вернёт 400)
                     event == null && !start.isAfter(LocalDateTime.now()) -> formError = "Нельзя создать мероприятие в прошлом"
                     specifyEnd && end != null && !end.isAfter(start) -> formError = "Окончание должно быть позже начала"
                     else -> {
                         formError = null
                         if (event == null) {
                             onCreate(
-                                title.trim(),
-                                description.trim(),
-                                location.trim(),
-                                maxP,
-                                hoursValue ?: 0f,
-                                start.toIso(),
+                                title.trim(), description.trim(), location.trim(), maxP,
+                                hoursValue ?: 0f, start.toIso(),
                                 if (specifyEnd) end?.toIso() else null
                             )
                         } else {
@@ -509,11 +477,10 @@ fun EditEventScreen(
                     participants.trim().toIntOrNull() != null &&
                     (event != null || hours.trim().toFloatOrNull() != null),
             modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6200EE))
         ) { Text(if (event == null) "Создать" else "Сохранить", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
     }
 
-    // --- ПИКЕРЫ ---
     if (showStartDatePicker || showEndDatePicker) {
         val forEnd = showEndDatePicker
         val datePickerState = rememberDatePickerState(
@@ -521,34 +488,21 @@ fun EditEventScreen(
                 ?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
         )
         DatePickerDialog(
-            onDismissRequest = {
-                showStartDatePicker = false
-                showEndDatePicker = false
-            },
+            onDismissRequest = { showStartDatePicker = false; showEndDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
                     val millis = datePickerState.selectedDateMillis
                     if (millis != null) {
                         pendingDateMillis = millis
-                        if (forEnd) {
-                            showEndDatePicker = false
-                            showEndTimePicker = true
-                        } else {
-                            showStartDatePicker = false
-                            showStartTimePicker = true
-                        }
+                        if (forEnd) { showEndDatePicker = false; showEndTimePicker = true }
+                        else { showStartDatePicker = false; showStartTimePicker = true }
                     }
                 }) { Text("OK") }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    showStartDatePicker = false
-                    showEndDatePicker = false
-                }) { Text("Отмена") }
+                TextButton(onClick = { showStartDatePicker = false; showEndDatePicker = false }) { Text("Отмена") }
             }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        ) { DatePicker(state = datePickerState) }
     }
 
     if (showStartTimePicker || showEndTimePicker) {
@@ -606,7 +560,7 @@ fun ParticipantsSheet(event: EventItem, participants: SnapshotStateList<Particip
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Нужно: ${event.maxParticipants ?: 0}", fontSize = 14.sp, color = Color.Gray)
-                    Text("Подтв.: ${displayParticipants.size}", fontSize = 14.sp, color = Color(0xFF4CAF50), fontWeight = FontWeight.Bold)
+                    Text("Подтв.: ${displayParticipants.size}", fontSize = 14.sp, color = Color(0xFF6200EE), fontWeight = FontWeight.Bold)
                     if (!event.isPast) Text("Ожид.: ${participants.count { it.status == "Ожидает" }}", fontSize = 14.sp, color = Color(0xFFFFA000))
                 }
                 HorizontalDivider()
@@ -614,7 +568,7 @@ fun ParticipantsSheet(event: EventItem, participants: SnapshotStateList<Particip
                     Button(
                         onClick = { for (i in participants.indices) if (participants[i].status == "Подтвержден") participants[i] = participants[i].copy(isHoursAssigned = true) },
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6200EE))
                     ) { Icon(Icons.Default.Check, null); Spacer(Modifier.width(8.dp)); Text("Проставить часы всем") }
                 }
                 displayParticipants.forEach { p ->
@@ -638,7 +592,7 @@ fun ParticipantsSheet(event: EventItem, participants: SnapshotStateList<Particip
                                     colors = ButtonDefaults.buttonColors(containerColor = if (p.isHoursAssigned) Color.LightGray else Color(0xFF6200EE))
                                 ) { Text(if (p.isHoursAssigned) "✓" else "Часы", fontSize = 12.sp) }
                             } else {
-                                Text(p.status, fontSize = 12.sp, color = if (p.status == "Подтвержден") Color(0xFF4CAF50) else Color(0xFFFFA000))
+                                Text(p.status, fontSize = 12.sp, color = if (p.status == "Подтвержден") Color(0xFF6200EE) else Color(0xFFFFA000))
                             }
                         }
                     }
@@ -683,10 +637,10 @@ fun ParticipantsSheet(event: EventItem, participants: SnapshotStateList<Particip
                             Spacer(Modifier.height(8.dp))
                         }
                         Text("Общий стаж:", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("${selectedParticipant!!.totalHours} ч.", fontSize = 16.sp, color = Color(0xFF4CAF50), fontWeight = FontWeight.Bold)
+                        Text("${selectedParticipant!!.totalHours} ч.", fontSize = 16.sp, color = Color(0xFF6200EE), fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
                         Text("Статус:", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text(selectedParticipant!!.status, fontSize = 16.sp, color = if (selectedParticipant!!.status == "Подтвержден") Color(0xFF4CAF50) else Color(0xFFFFA000))
+                        Text(selectedParticipant!!.status, fontSize = 16.sp, color = if (selectedParticipant!!.status == "Подтвержден") Color(0xFF6200EE) else Color(0xFFFFA000))
                         if (selectedParticipant!!.status == "Ожидает") {
                             Spacer(Modifier.height(16.dp))
                             Button(
@@ -699,7 +653,7 @@ fun ParticipantsSheet(event: EventItem, participants: SnapshotStateList<Particip
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6200EE))
                             ) { Text("Подтвердить") }
                         }
                     }
@@ -708,8 +662,6 @@ fun ParticipantsSheet(event: EventItem, participants: SnapshotStateList<Particip
         }
     }
 }
-
-// --- Хелперы дат/часов ---
 
 private val displayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Locale("ru"))
 

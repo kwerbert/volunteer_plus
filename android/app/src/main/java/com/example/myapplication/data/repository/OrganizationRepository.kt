@@ -7,6 +7,7 @@ import com.example.myapplication.data.api.SubscribeRequest
 import com.example.myapplication.data.api.SubscriptionApi
 import com.example.myapplication.ui.viewmodels.OrganizationItem
 import com.example.myapplication.util.SessionManager
+import com.example.myapplication.data.api.OrganizationUpdateRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,6 +59,40 @@ class OrganizationRepository @Inject constructor(
         } else {
             throw Exception(parseError(response.errorBody()?.string(), response.code()))
         }
+    }
+
+    suspend fun updateOrganization(name: String, description: String): Result<OrganizationResponse> = runCatching {
+        val myOrgId = _myOrganization.value?.id
+        val response = if (myOrgId != null) {
+            organizationApi.updateOrganization(
+                orgId = myOrgId,
+                request = OrganizationUpdateRequest(name = name, description = description)
+            )
+        } else {
+            organizationApi.createOrganization(
+                OrganizationCreateRequest(name = name, description = description)
+            )
+        }
+        if (!response.isSuccessful) {
+            throw Exception(parseError(response.errorBody()?.string(), response.code()))
+        }
+        val org = response.body() ?: throw Exception("Пустой ответ сервера")
+        _myOrganization.value = org
+        // Обновляем flow организаций: элемент на месте, либо добавляем (после создания).
+        val item = OrganizationItem(
+            id = org.id,
+            name = org.name,
+            description = org.description.orEmpty(),
+            rating = org.rating,
+            isVerified = org.isVerified,
+            isSubscribed = _subscriptionIds.value.containsKey(org.id)
+        )
+        _organizations.value = if (_organizations.value.any { it.id == org.id }) {
+            _organizations.value.map { if (it.id == org.id) item else it }
+        } else {
+            _organizations.value + item
+        }
+        org
     }
 
     suspend fun refresh(): Result<Unit> = runCatching {

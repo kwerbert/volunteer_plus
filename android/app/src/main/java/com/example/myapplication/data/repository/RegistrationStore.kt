@@ -59,4 +59,9 @@ class RegistrationStore @Inject constructor(
     private companion object {
         const val KEY_EVENTS = "registered_events"
     }
+
+    fun clear() {
+        prefs.edit().clear().apply()
+        _registeredEvents.value = emptyList()
+    }
 }

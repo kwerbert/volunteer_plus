@@ -28,34 +28,20 @@ fun OrganizationDetailsSheet(
     onEditClick: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White
-    ) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color.White) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier.size(80.dp).clip(CircleShape).background(Color(0xFF6200EE)),
                 contentAlignment = Alignment.Center
-            ) {
-                Text(text = org.name.take(1).uppercase(), fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            }
+            ) { Text(text = org.name.take(1).uppercase(), fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Color.White) }
             Spacer(modifier = Modifier.height(16.dp))
             Text(text = org.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             if (org.isVerified) {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "✓ Проверенная организация",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF2E7D32)
-                )
+                Text("✓ Проверенная организация", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFF6200EE))
             }
             Spacer(modifier = Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -68,21 +54,15 @@ fun OrganizationDetailsSheet(
             Spacer(modifier = Modifier.height(8.dp))
             Text(text = org.description, modifier = Modifier.fillMaxWidth(), fontSize = 15.sp, color = Color.DarkGray, lineHeight = 22.sp)
             Spacer(modifier = Modifier.height(32.dp))
-            // ЛОГИКА КНОПОК
             if (isOwnOrganization) {
                 Button(
                     onClick = onEditClick,
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6200EE))
-                ) {
-                    Text("Редактировать организацию")
-                }
+                ) { Text("Редактировать организацию") }
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(
                         onClick = onSubscribeClick,
                         modifier = Modifier.weight(1f).height(50.dp),
@@ -91,9 +71,7 @@ fun OrganizationDetailsSheet(
                             containerColor = if (org.isSubscribed) Color(0xFFFFCDD2) else Color(0xFF6200EE),
                             contentColor = if (org.isSubscribed) Color.Red else Color.White
                         )
-                    ) {
-                        Text(if (org.isSubscribed) "Отписаться" else "Подписаться")
-                    }
+                    ) { Text(if (org.isSubscribed) "Отписаться" else "Подписаться") }
                     OutlinedButton(
                         onClick = { onWriteClick(org.id, org.name) },
                         modifier = Modifier.weight(1f).height(50.dp),

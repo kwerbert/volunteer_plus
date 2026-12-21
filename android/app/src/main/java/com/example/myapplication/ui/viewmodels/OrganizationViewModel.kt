@@ -3,6 +3,7 @@ package com.example.myapplication.ui.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.data.repository.OrganizationRepository
+import com.example.myapplication.util.SessionManager
 import com.google.gson.annotations.SerializedName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -29,7 +31,8 @@ data class OrganizationItem(
 
 @HiltViewModel
 class OrganizationViewModel @Inject constructor(
-    private val repository: OrganizationRepository
+    private val repository: OrganizationRepository,
+    private val session: SessionManager
 ) : ViewModel() {
 
     private val _searchQuery = MutableStateFlow("")
@@ -38,10 +41,12 @@ class OrganizationViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    /** OrgId, у которых сейчас идёт запрос подписки — кнопка блокируется. */
     private val _busyOrgIds = MutableStateFlow<Set<Long>>(emptySet())
     val busyOrgIds: StateFlow<Set<Long>> = _busyOrgIds.asStateFlow()
 
@@ -57,15 +62,31 @@ class OrganizationViewModel @Inject constructor(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    init { refresh() }
+    init {
+        refresh()
+        viewModelScope.launch {
+            session.isLoggedInFlow.drop(1).collect { loggedIn ->
+                if (loggedIn) {
+                    _searchQuery.value = ""
+                    _error.value = null
+                    refresh()
+                }
+            }
+        }
+    }
 
     fun refresh() {
         viewModelScope.launch {
-            _isLoading.value = true
+            val hasData = repository.organizations.value.isNotEmpty()
+            _isLoading.value = !hasData
+            _isRefreshing.value = hasData
             _error.value = null
-            repository.refresh()
-                .onFailure { _error.value = it.message ?: "Неизвестная ошибка" }
+            repository.refresh().onFailure {
+                val message = it.message ?: "Неизвестная ошибка"
+                if (hasData) _messages.emit(message) else _error.value = message
+            }
             _isLoading.value = false
+            _isRefreshing.value = false
         }
     }
 

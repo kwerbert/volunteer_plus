@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -63,10 +64,12 @@ class ChatViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    /** «Актуальные» = все чаты. Titles пересчитываются, когда доезжают орги/ивенты. */
     val activeChats: StateFlow<List<ChatItem>> = combine(
         _rawChats,
         organizationRepository.organizations,
@@ -75,7 +78,6 @@ class ChatViewModel @Inject constructor(
         chats.map { it.toItem(orgs, titles) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** «Прошедшие» — пусто, заглушку рисует ChatListScreen. */
     val pastChats: StateFlow<List<ChatItem>> = MutableStateFlow(emptyList())
 
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
@@ -91,17 +93,31 @@ class ChatViewModel @Inject constructor(
     val toasts: SharedFlow<String> = _toasts.asSharedFlow()
 
     private var messagesChatId: Long? = null
-
     private var wsJob: Job? = null
     private var wsChatId: Long? = null
 
-    init { loadChats() }
+    init {
+        loadChats()
+        viewModelScope.launch {
+            session.isLoggedInFlow.drop(1).collect { loggedIn ->
+                if (loggedIn) {
+                    disconnectWebSocket()
+                    messagesChatId = null
+                    _messages.value = emptyList()
+                    _eventTitles.value = emptyMap()
+                    requestedEventIds.clear()
+                    loadChats()
+                }
+            }
+        }
+    }
 
     fun loadChats() {
         viewModelScope.launch {
-            _isLoading.value = true
+            val hasData = _rawChats.value.isNotEmpty()
+            _isLoading.value = !hasData
+            _isRefreshing.value = hasData
             _error.value = null
-            // Имена организаций для title — подтянем, если репозиторий ещё пуст
             if (organizationRepository.organizations.value.isEmpty()) {
                 launch { organizationRepository.refresh() }
             }
@@ -117,14 +133,14 @@ class ChatViewModel @Inject constructor(
             }.onFailure { e ->
                 if (e is CancellationException) throw e
                 val message = e.message ?: "Неизвестная ошибка"
-                _error.value = message
+                if (!hasData) _error.value = message
                 _toasts.emit(message)
             }
             _isLoading.value = false
+            _isRefreshing.value = false
         }
     }
 
-    /** POST идемпотентен. Возвращает ChatItem с title=orgName сразу, null при ошибке (тост уже отправлен). */
     suspend fun openOrganizerChat(orgId: Long, orgName: String): ChatItem? {
         return runCatching {
             val response = chatApi.createOrganizerChat(orgId)
@@ -147,7 +163,6 @@ class ChatViewModel @Inject constructor(
         }.getOrNull()
     }
 
-    /** suspend — вызывается из LaunchedEffect(chatId): первая загрузка и поллинг-страховка. */
     suspend fun loadMessages(chatId: Long, silent: Boolean = false) {
         if (messagesChatId != chatId) {
             messagesChatId = chatId
@@ -201,7 +216,6 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /** Fire-and-forget: ошибки не мешают переписке. */
     fun markAllRead(chatId: Long) {
         viewModelScope.launch {
             runCatching { chatApi.readAll(chatId) }.onSuccess { response ->
@@ -214,10 +228,8 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /** WS: вызывается из ChatDetailScreen при входе в чат, токен — session.accessToken. */
     fun connectWebSocket(chatId: Long) {
         val token = session.accessToken
-        // Без токена WS не подключаем (close 1008) — доставку страхует поллинг
         if (token.isNullOrBlank()) return
         if (wsChatId == chatId && wsJob?.isActive == true) return
         wsJob?.cancel()
@@ -225,7 +237,6 @@ class ChatViewModel @Inject constructor(
         wsJob = viewModelScope.launch {
             webSocketManager.incomingMessages.collect { payload ->
                 if (payload.chatId == chatId && messagesChatId == chatId) {
-                    // Тот же путь, что и у поллинга: дедуп по id + сортировка по id ↑
                     mergeMessages(chatId, listOf(payload.toMessageResponse()))
                     _rawChats.update { chats ->
                         chats.map { chat ->
@@ -237,7 +248,6 @@ class ChatViewModel @Inject constructor(
                             } else chat
                         }
                     }
-                    // Чат открыт — входящее от других сразу помечаем прочитанным
                     if (payload.senderId != session.getCurrentUserId()) {
                         markAllRead(chatId)
                     }
@@ -247,7 +257,6 @@ class ChatViewModel @Inject constructor(
         webSocketManager.connect(chatId, token)
     }
 
-    /** Дисконнект при выходе из чата (DisposableEffect.onDispose). */
     fun disconnectWebSocket() {
         wsJob?.cancel()
         wsJob = null
@@ -260,7 +269,6 @@ class ChatViewModel @Inject constructor(
         super.onCleared()
     }
 
-    /** Дедуп по id (свежая версия побеждает), сортировка по id ↑. */
     private fun mergeMessages(chatId: Long, incoming: List<MessageResponse>) {
         val myId = session.getCurrentUserId()
         val mapped = incoming
@@ -293,7 +301,6 @@ class ChatViewModel @Inject constructor(
         updatedAt = updatedAt
     )
 
-    /** GET /events/{id} по уникальным event_id, кэш в VM. */
     private fun loadEventTitles(chats: List<ChatResponse>) {
         chats.asSequence()
             .filter { it.chatType == "event" }
@@ -306,7 +313,7 @@ class ChatViewModel @Inject constructor(
                             .onSuccess { event ->
                                 _eventTitles.update { it + (eventId to event.title) }
                             }
-                            .onFailure { requestedEventIds.remove(eventId) } // разрешить повтор при след. загрузке
+                            .onFailure { requestedEventIds.remove(eventId) }
                     }
                 }
             }
@@ -325,12 +332,11 @@ class ChatViewModel @Inject constructor(
             }
             else -> null
         } ?: title ?: "Чат #$id"
-
         return ChatItem(
             id = id,
             title = resolvedTitle,
             lastMessage = lastMessage ?: "Нет сообщений",
-            time = DateUtils.pretty(updatedAt),
+            time = DateUtils.chatStamp(updatedAt),
             unreadCount = unreadCount,
             chatType = chatType,
             organizationId = organizationId,

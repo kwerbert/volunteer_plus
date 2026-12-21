@@ -1,20 +1,24 @@
 package com.example.myapplication
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.myapplication.ui.screens.*
 import com.example.myapplication.ui.viewmodels.ChatItem
 import com.example.myapplication.ui.viewmodels.ChatViewModel
+import com.example.myapplication.ui.viewmodels.HomeViewModel
+import com.example.myapplication.ui.viewmodels.OrganizationViewModel
+import com.example.myapplication.ui.viewmodels.OrganizerRoute
 import com.example.myapplication.ui.viewmodels.ProfileViewModel
 import com.example.myapplication.ui.viewmodels.UserRole
 import kotlinx.coroutines.flow.collectLatest
@@ -25,14 +29,18 @@ import kotlinx.coroutines.launch
 fun MainAppScreen(
     onLogoutClick: () -> Unit,
     chatViewModel: ChatViewModel = hiltViewModel(),
-    profileViewModel: ProfileViewModel = hiltViewModel()
+    profileViewModel: ProfileViewModel = hiltViewModel(),
+    homeViewModel: HomeViewModel = hiltViewModel(),
+    organizationViewModel: OrganizationViewModel = hiltViewModel()
 ) {
     val role by profileViewModel.currentRole.collectAsState()
-    val isSubScreenOpen by profileViewModel.isOrganizerSubScreenOpen.collectAsState()
+    val organizerRoute by profileViewModel.organizerRoute.collectAsState()
     val isEditProfileOpen by profileViewModel.isEditProfileOpen.collectAsState()
+    val isOrgFormOpen by profileViewModel.isOrgFormOpen.collectAsState()
+    val myOrgName by profileViewModel.myOrganizationName.collectAsState()
+
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeChat by remember { mutableStateOf<ChatItem?>(null) }
-
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -42,7 +50,6 @@ fun MainAppScreen(
         }
     }
 
-    // Запоминаем предыдущую роль, чтобы корректно обработать смену
     var previousRole by remember { mutableStateOf(role) }
     LaunchedEffect(role) {
         if (previousRole != role) {
@@ -53,19 +60,61 @@ fun MainAppScreen(
             } else {
                 0
             }
-            profileViewModel.isOrganizerSubScreenOpen.value = false
+            profileViewModel.organizerRoute.value = OrganizerRoute.List
             previousRole = role
         }
     }
 
-    // Освежаем список чатов при переходе на вкладку «Чаты»
+    // Возврат на вкладку с любого другого экрана = тихое обновление данных.
+    var tabRefreshStarted by remember { mutableStateOf(false) }
     LaunchedEffect(selectedTab, role) {
-        val chatTab = if (role == UserRole.ORGANIZER) 1 else 2
-        if (selectedTab == chatTab) chatViewModel.loadChats()
+        if (!tabRefreshStarted) {
+            tabRefreshStarted = true
+            return@LaunchedEffect
+        }
+        if (role == UserRole.ORGANIZER) {
+            when (selectedTab) {
+                0 -> profileViewModel.loadOrganizerEvents(silent = true)
+                1 -> chatViewModel.loadChats()
+                2 -> profileViewModel.refreshProfile(showIndicator = false)
+            }
+        } else {
+            when (selectedTab) {
+                0 -> homeViewModel.load()
+                1 -> organizationViewModel.refresh()
+                2 -> chatViewModel.loadChats()
+                3 -> profileViewModel.refreshProfile(showIndicator = false)
+            }
+        }
     }
+
+    val isOrganizerSubScreen = organizerRoute != OrganizerRoute.List
+    val isSubScreen = activeChat != null || isEditProfileOpen || isOrgFormOpen || isOrganizerSubScreen
+
+    val goBack: () -> Unit = {
+        when {
+            activeChat != null -> activeChat = null
+            isEditProfileOpen -> profileViewModel.isEditProfileOpen.value = false
+            isOrgFormOpen -> profileViewModel.isOrgFormOpen.value = false
+            else -> profileViewModel.organizerRoute.value = when (val r = organizerRoute) {
+                is OrganizerRoute.Edit -> OrganizerRoute.Details(r.event)
+                else -> OrganizerRoute.List
+            }
+        }
+    }
+
+    BackHandler(enabled = isSubScreen, onBack = goBack)
 
     val topBarTitle = when {
         activeChat != null -> activeChat!!.title
+        isEditProfileOpen -> "Редактировать профиль"
+        isOrgFormOpen -> if (myOrgName.isEmpty()) "Создание организации" else "Редактирование"
+        isOrganizerSubScreen -> when (organizerRoute) {
+            is OrganizerRoute.Details -> "Детали"
+            is OrganizerRoute.Edit -> "Редактирование"
+            OrganizerRoute.Create -> "Создание"
+            OrganizerRoute.List -> "Мои события"
+        }
         selectedTab == 0 -> if (role == UserRole.ORGANIZER) "Мои события" else "Главная"
         selectedTab == 1 -> if (role == UserRole.ORGANIZER) "Чаты" else "Организации"
         selectedTab == 2 -> if (role == UserRole.ORGANIZER) "Профиль" else "Чаты"
@@ -83,7 +132,6 @@ fun MainAppScreen(
                     activeChat = chat
                     selectedTab = if (role == UserRole.ORGANIZER) 1 else 2
                 }
-                // при null тост уже отправлен из ChatViewModel
             }
         }
     }
@@ -91,58 +139,41 @@ fun MainAppScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            if (activeChat != null) {
-                TopAppBar(
-                    title = { Text(topBarTitle, color = Color.White) },
-                    navigationIcon = {
-                        IconButton(onClick = { activeChat = null }) {
+            TopAppBar(
+                title = {
+                    Text(topBarTitle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                navigationIcon = {
+                    if (isSubScreen) {
+                        IconButton(onClick = goBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = Color.White)
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF6200EE))
-                )
-            } else if (!isSubScreenOpen && !isEditProfileOpen) {
-                TopAppBar(
-                    title = { Text(topBarTitle, color = Color.White) },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF6200EE)),
-                    actions = {
-                        IconButton(onClick = onLogoutClick) {
-                            Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Выйти", tint = Color.White)
-                        }
                     }
-                )
-            }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF6200EE))
+            )
         },
         bottomBar = {
-            if (activeChat == null && !isSubScreenOpen && !isEditProfileOpen) {
+            if (!isSubScreen) {
                 NavigationBar {
                     if (role == UserRole.ORGANIZER) {
                         NavigationBarItem(
                             icon = { Icon(painterResource(id = R.drawable.ic_events), contentDescription = null, modifier = Modifier.size(24.dp)) },
                             label = { Text("События", fontSize = 10.sp) },
                             selected = selectedTab == 0,
-                            onClick = {
-                                selectedTab = 0
-                                profileViewModel.isOrganizerSubScreenOpen.value = false
-                            }
+                            onClick = { selectedTab = 0 }
                         )
                         NavigationBarItem(
                             icon = { Icon(painterResource(id = R.drawable.ic_chat), contentDescription = null, modifier = Modifier.size(24.dp)) },
                             label = { Text("Чаты", fontSize = 10.sp) },
                             selected = selectedTab == 1,
-                            onClick = {
-                                selectedTab = 1
-                                profileViewModel.isOrganizerSubScreenOpen.value = false
-                            }
+                            onClick = { selectedTab = 1 }
                         )
                         NavigationBarItem(
                             icon = { Icon(painterResource(id = R.drawable.ic_profile), contentDescription = null, modifier = Modifier.size(24.dp)) },
                             label = { Text("Профиль", fontSize = 10.sp) },
                             selected = selectedTab == 2,
-                            onClick = {
-                                selectedTab = 2
-                                profileViewModel.isOrganizerSubScreenOpen.value = false
-                            }
+                            onClick = { selectedTab = 2 }
                         )
                     } else {
                         NavigationBarItem(
@@ -182,15 +213,23 @@ fun MainAppScreen(
                     when (selectedTab) {
                         0 -> OrganizerEventsScreen(viewModel = profileViewModel)
                         1 -> ChatListScreen(viewModel = chatViewModel, onChatClick = { activeChat = it })
-                        2 -> ProfileScreen(viewModel = profileViewModel, onWriteClick = openChatWithOrg)
+                        2 -> ProfileScreen(
+                            viewModel = profileViewModel,
+                            onWriteClick = openChatWithOrg,
+                            onLogoutClick = onLogoutClick
+                        )
                         else -> OrganizerEventsScreen(viewModel = profileViewModel)
                     }
                 } else {
                     when (selectedTab) {
-                        0 -> HomeScreen(onWriteClick = openChatWithOrg)
-                        1 -> OrganizationsScreen(onWriteClick = openChatWithOrg)
+                        0 -> HomeScreen(onWriteClick = openChatWithOrg, viewModel = homeViewModel)
+                        1 -> OrganizationsScreen(onWriteClick = openChatWithOrg, viewModel = organizationViewModel)
                         2 -> ChatListScreen(viewModel = chatViewModel, onChatClick = { activeChat = it })
-                        3 -> ProfileScreen(viewModel = profileViewModel, onWriteClick = openChatWithOrg)
+                        3 -> ProfileScreen(
+                            viewModel = profileViewModel,
+                            onWriteClick = openChatWithOrg,
+                            onLogoutClick = onLogoutClick
+                        )
                     }
                 }
             }

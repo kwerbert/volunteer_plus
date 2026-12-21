@@ -10,6 +10,8 @@ import com.example.myapplication.data.api.SubscriptionApi
 import com.example.myapplication.network.AuthInterceptor
 import com.example.myapplication.network.TokenAuthenticator
 import com.example.myapplication.util.Constants
+import com.example.myapplication.data.api.AnalyticsApi
+import com.example.myapplication.data.api.UserApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -53,4 +55,6 @@ object NetworkModule {
     @Provides @Singleton fun provideOrganizationApi(r: Retrofit): OrganizationApi = r.create(OrganizationApi::class.java)
     @Provides @Singleton fun provideSubscriptionApi(r: Retrofit): SubscriptionApi = r.create(SubscriptionApi::class.java)
     @Provides @Singleton fun provideChatApi(r: Retrofit): ChatApi = r.create(ChatApi::class.java)
+    @Provides @Singleton fun provideUserApi(r: Retrofit): UserApi = r.create(UserApi::class.java)
+    @Provides @Singleton fun provideAnalyticsApi(r: Retrofit): AnalyticsApi = r.create(AnalyticsApi::class.java)
 }

@@ -1,6 +1,7 @@
 package com.example.myapplication.util
 
 import android.content.Context
+import com.example.myapplication.data.repository.RegistrationStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,7 +11,8 @@ import javax.inject.Singleton
 
 @Singleton
 class SessionManager @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val registrationStore: RegistrationStore
 ) {
     private val prefs = context.getSharedPreferences("volunteer_session", Context.MODE_PRIVATE)
 
@@ -49,6 +51,7 @@ class SessionManager @Inject constructor(
 
     fun clear() {
         prefs.edit().clear().apply()
+        registrationStore.clear()
         _isLoggedIn.value = false
     }
 

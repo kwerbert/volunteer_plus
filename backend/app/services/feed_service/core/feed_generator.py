@@ -412,23 +412,23 @@ class FeedGenerator:
                 )
             )
 
-        # Секция 2: Рекомендации (если не только подписки).
-        # Организатор тоже видит рекомендации — мероприятия ДРУГИХ
-        # организаций «для вдохновения». Свои орг исключаем: они в MY_EVENTS.
         if not filter_params.show_only_subscriptions:
             exclude_org_ids = sorted(set(subscribed_org_ids) | set(my_org_ids))
-            recommendations = await self.recommendation_engine.get_recommendations(
+            raw_recommendations = await self.recommendation_engine.get_recommendations(
                 user_id=user_id,
                 exclude_org_ids=exclude_org_ids,
                 filter_params=filter_params,
                 user_location=user_location,
             )
-            if recommendations:
+            if raw_recommendations:
+                enriched_recs = await self._enrich_events_with_organization_data(
+                    raw_recommendations
+                )
                 sections.append(
                     FeedSection(
                         section_type=FeedSectionType.RECOMMENDATIONS,
                         section_title="Рекомендации для вас",
-                        events=recommendations,
+                        events=[self._build_event_preview(e) for e in enriched_recs],
                         layout="vertical",
                     )
                 )
